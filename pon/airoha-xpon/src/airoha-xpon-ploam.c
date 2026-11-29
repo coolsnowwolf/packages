@@ -8,6 +8,7 @@
 
 #include "airoha-xpon-omci.h"
 #include "airoha-xpon-private.h"
+#include "airoha-xpon-gpon.h"
 
 void airoha_xpon_disarm_upstream(struct airoha_xpon *xpon, const char *reason)
 {
@@ -140,6 +141,9 @@ static int airoha_xpon_set_tcont(struct airoha_xpon *xpon, u8 index,
 {
 	u32 command;
 
+	if (xpon->active_mode == AIROHA_XPON_MODE_GPON)
+		return airoha_xpon_gpon_set_tcont(xpon, index, alloc_id, valid);
+
 	if (index >= 32 || alloc_id > 0x3fff)
 		return -EINVAL;
 
@@ -160,6 +164,9 @@ static int airoha_xpon_get_tcont(struct airoha_xpon *xpon, u8 index,
 {
 	u32 status;
 	int ret;
+
+	if (xpon->active_mode == AIROHA_XPON_MODE_GPON)
+		return airoha_xpon_gpon_get_tcont(xpon, index, alloc_id, valid);
 
 	if (index >= 32)
 		return -EINVAL;
@@ -261,6 +268,10 @@ static int airoha_xpon_set_gem(struct airoha_xpon *xpon, u16 gem_id, bool valid,
                                bool unicast)
 {
 	u32 command;
+
+	/* GPON encryption is controlled by downstream PLOAM. */
+	if (xpon->active_mode == AIROHA_XPON_MODE_GPON)
+		return airoha_xpon_gpon_set_gem(xpon, gem_id, valid, false);
 
 	command = AIROHA_XGPON_GEM_CMD_WRITE |
 	          FIELD_PREP(AIROHA_XGPON_GEM_ID_MASK, gem_id);

@@ -22,6 +22,7 @@
 
 #include "airoha-xpon-private.h"
 #include "airoha-xpon-epon.h"
+#include "airoha-xpon-gpon.h"
 #include "airoha-xpon-oam.h"
 #include "airoha-xpon-omci.h"
 #include "airoha-xpon-xgpon.h"
@@ -73,6 +74,8 @@ static irqreturn_t airoha_xpon_phy_irq_thread(int irq, void *data)
 	/* PCS register banks follow the active hardware profile. */
 	if (!ready)
 		return IRQ_NONE;
+	if (mode == AIROHA_XPON_MODE_GPON)
+		return IRQ_NONE;
 	if (airoha_xpon_mode_is_epon(mode))
 		return airoha_xpon_epon_phy_irq(xpon);
 
@@ -91,6 +94,8 @@ static irqreturn_t airoha_xpon_irq_thread(int irq, void *data)
 	if (airoha_xpon_mode_is_epon(READ_ONCE(xpon->active_mode)))
 		return airoha_xpon_epon_irq(xpon);
 
+	if (READ_ONCE(xpon->active_mode) == AIROHA_XPON_MODE_GPON)
+		return airoha_xpon_gpon_irq(xpon);
 	return airoha_xpon_xgpon_irq(xpon);
 }
 
@@ -100,7 +105,7 @@ static int airoha_xpon_prepare_frontend_locked(struct airoha_xpon *xpon)
 	int ret;
 
 	mode = airoha_xpon_mode_info(xpon->active_mode);
-	if (!mode || !mode->mac_supported)
+	if (!mode || (!mode->mac_supported && !xpon->gpon_base))
 		return -EOPNOTSUPP;
 
 	ret = airoha_pon_frontend_set_tx_enable(xpon->frontend, false);
@@ -120,6 +125,8 @@ static int airoha_xpon_prepare_frontend_locked(struct airoha_xpon *xpon)
 		return 0;
 	}
 
+	if (xpon->active_mode == AIROHA_XPON_MODE_GPON)
+		return 0;
 	return airoha_xpon_xgpon_prepare(xpon);
 }
 
@@ -128,6 +135,8 @@ static int airoha_xpon_activate_rx_locked(struct airoha_xpon *xpon)
 	if (airoha_xpon_mode_is_epon(xpon->active_mode))
 		return airoha_xpon_epon_start_rx(xpon);
 
+	if (xpon->active_mode == AIROHA_XPON_MODE_GPON)
+		return airoha_xpon_gpon_start_rx(xpon);
 	return airoha_xpon_xgpon_start_rx(xpon);
 }
 
@@ -135,6 +144,8 @@ static void airoha_xpon_deactivate_rx_locked(struct airoha_xpon *xpon)
 {
 	if (airoha_xpon_mode_is_epon(xpon->active_mode))
 		airoha_xpon_epon_stop_rx(xpon);
+	else if (xpon->active_mode == AIROHA_XPON_MODE_GPON)
+		airoha_xpon_gpon_stop_rx(xpon);
 	else
 		airoha_xpon_xgpon_stop_rx(xpon);
 
@@ -198,7 +209,7 @@ static int airoha_xpon_controller_start(void *priv)
 		goto out_unlock;
 	}
 	mode = airoha_xpon_mode_info(xpon->configured_mode);
-	if (!mode || !mode->mac_supported ||
+	if (!mode || (!mode->mac_supported && !xpon->gpon_base) ||
 	    !airoha_pon_frontend_supports(xpon->frontend,
 	                                  mode->frontend_mode)) {
 		ret = -EOPNOTSUPP;
@@ -229,6 +240,8 @@ out_unlock:
 static void airoha_xpon_controller_stop(void *priv)
 {
 	struct airoha_xpon *xpon = priv;
+	bool gpon = READ_ONCE(xpon->active_mode_valid) &&
+	            READ_ONCE(xpon->active_mode) == AIROHA_XPON_MODE_GPON;
 	bool epon = READ_ONCE(xpon->active_mode_valid) &&
 	            airoha_xpon_mode_is_epon(READ_ONCE(xpon->active_mode));
 
@@ -241,6 +254,10 @@ static void airoha_xpon_controller_stop(void *priv)
 		WRITE_ONCE(xpon->tx_armed, false);
 		airoha_pon_frontend_set_tx_enable(xpon->frontend, false);
 		airoha_xpon_epon_mask_irqs(xpon);
+	} else if (gpon) {
+		WRITE_ONCE(xpon->tx_armed, false);
+		airoha_pon_frontend_set_tx_enable(xpon->frontend, false);
+		airoha_xpon_gpon_mask_irqs(xpon);
 	} else {
 		airoha_xpon_disarm_upstream(xpon, "netdev-stop-early");
 		airoha_xpon_xgpon_mask_irqs(xpon);
@@ -255,17 +272,19 @@ static void airoha_xpon_controller_stop(void *priv)
 	/* Mask IRQs again after workers that may have changed enable bits. */
 	if (epon)
 		airoha_xpon_epon_mask_irqs(xpon);
+	else if (gpon)
+		airoha_xpon_gpon_mask_irqs(xpon);
 	else
 		airoha_xpon_xgpon_mask_irqs(xpon);
 	synchronize_irq(xpon->mac_irq);
 	synchronize_irq(xpon->phy_irq);
 
 	mutex_lock(&xpon->state_lock);
-	if (!epon)
+	if (!epon && !gpon)
 		airoha_xpon_disarm_upstream(xpon, "netdev-stop-final");
 	if (xpon->rx_active)
 		airoha_xpon_deactivate_rx_locked(xpon);
-	else if (!epon && xpon->mac_initialized)
+	else if (!epon && !gpon && xpon->mac_initialized)
 		airoha_xpon_clear_assignment(xpon);
 	/* disarm_upstream() closes the board TX gate before provider teardown. */
 	if (airoha_pon_frontend_unprepare(xpon->frontend))
@@ -309,6 +328,9 @@ airoha_xpon_controller_match_control(void *priv,
 	if (READ_ONCE(xpon->active_mode_valid) &&
 	    airoha_xpon_mode_is_epon(READ_ONCE(xpon->active_mode)))
 		return false;
+
+	if (READ_ONCE(xpon->active_mode) == AIROHA_XPON_MODE_GPON)
+		return info->id == READ_ONCE(xpon->gpon_omcc);
 
 	/* The default OMCC XGEM Port-ID follows the active ONU-ID. */
 	return xpon->omci && onu_id != AIROHA_XGPON_BROADCAST_ID &&
@@ -384,6 +406,18 @@ static void airoha_xpon_advance_rx_locked(struct airoha_xpon *xpon,
 {
 	int ret;
 
+	if (xpon->active_mode == AIROHA_XPON_MODE_GPON) {
+		if (!xpon->rx_active) {
+			ret = airoha_xpon_gpon_start_rx(xpon);
+			if (ret) {
+				xpon->last_start_error = ret;
+				xpon->lifecycle = AIROHA_XPON_ERROR;
+				return;
+			}
+		}
+		airoha_xpon_gpon_advance(xpon, delay);
+		return;
+	}
 	if (!airoha_xpon_mode_is_epon(xpon->active_mode)) {
 		airoha_xpon_xgpon_advance(xpon, phy_events, delay);
 		return;
@@ -439,6 +473,8 @@ static void airoha_xpon_link_work(struct work_struct *work)
 		xpon->optical_signal = optical.signal_present;
 	} else if (airoha_xpon_mode_is_epon(xpon->active_mode)) {
 		xpon->optical_signal = !airoha_xpon_epon_los(xpon);
+	} else if (xpon->active_mode == AIROHA_XPON_MODE_GPON) {
+		xpon->optical_signal = !airoha_xpon_gpon_los(xpon);
 	} else {
 		xpon->optical_signal = !airoha_xpon_xgpon_los(xpon);
 	}
@@ -454,7 +490,8 @@ static void airoha_xpon_link_work(struct work_struct *work)
 		goto out_requeue;
 
 	/* IRQ queues Deactivate; link_work commits the plain MAC reset under state_lock. */
-	if (!airoha_xpon_mode_is_epon(xpon->active_mode)) {
+	if (xpon->active_mode != AIROHA_XPON_MODE_GPON &&
+	    !airoha_xpon_mode_is_epon(xpon->active_mode)) {
 		if (atomic_xchg(&xpon->mac_restart_pending, 0))
 			airoha_xpon_xgpon_restart_mac(xpon, "OLT Deactivate");
 		if (atomic_xchg(&xpon->data_path_retry_pending, 0))
@@ -467,7 +504,8 @@ static void airoha_xpon_link_work(struct work_struct *work)
 	airoha_xpon_advance_rx_locked(xpon, phy_events, &delay);
 
 out_requeue:
-	if (!airoha_xpon_mode_is_epon(xpon->active_mode))
+	if (xpon->active_mode != AIROHA_XPON_MODE_GPON &&
+	    !airoha_xpon_mode_is_epon(xpon->active_mode))
 		airoha_xpon_xgpon_counters_update(xpon);
 	requeue = !xpon->stopping;
 	mutex_unlock(&xpon->state_lock);
@@ -634,6 +672,10 @@ static int airoha_xpon_probe(struct platform_device *pdev)
 		return dev_err_probe(
 			dev, PTR_ERR(xpon->pon_phy_base),
 			"failed to map digital PON PHY registers\n");
+
+	ret = airoha_xpon_gpon_init(pdev, xpon);
+	if (ret)
+		return ret;
 
 	xpon->scu = syscon_regmap_lookup_by_phandle(dev->of_node, "airoha,scu");
 	if (IS_ERR(xpon->scu))

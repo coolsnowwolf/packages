@@ -17,6 +17,10 @@ apply_line() {
 		echo "xpon section '$section' has no device" >&2
 		return 1
 	}
+	if [ "$mode" = gpon ] && [ "${#registration}" -gt 10 ]; then
+		echo "GPON PLOAM password for '$section' exceeds 10 bytes" >&2
+		return 1
+	fi
 	[ -n "$serial" ] || serial=default
 	[ -n "$registration" ] || registration=default
 

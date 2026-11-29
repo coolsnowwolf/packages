@@ -119,7 +119,7 @@ return view.extend({
 	},
 
 	render: function(storages) {
-		var m, s, o, selector;
+		var m, s, o, selector, lineMode;
 
 		m = new form.Map('pon', _('PON'),
 			_('Project source:') +
@@ -134,9 +134,10 @@ return view.extend({
 		o = s.option(form.DummyValue, 'device', _('PON interface'));
 		o.default = '-';
 
-		o = s.option(form.ListValue, 'mode', _('Line mode'));
+		o = lineMode = s.option(form.ListValue, 'mode', _('Line mode'));
 		o.default = '';
 		o.value('', _('Driver default'));
+		o.value('gpon', _('GPON'));
 		o.value('xgpon', _('XG-PON'));
 		o.value('xgspon', _('XGS-PON'));
 		o.value('epon-10g-1g', _('10G-EPON 10G/1G'));
@@ -147,6 +148,7 @@ return view.extend({
 		o.rmempty = true;
 		o.validate = validateSerialNumber;
 		o.depends('mode', '');
+		o.depends('mode', 'gpon');
 		o.depends('mode', 'xgpon');
 		o.depends('mode', 'xgspon');
 
@@ -154,10 +156,15 @@ return view.extend({
 		o.password = true;
 		o.rmempty = true;
 		o.depends('mode', '');
+		o.depends('mode', 'gpon');
 		o.depends('mode', 'xgpon');
 		o.depends('mode', 'xgspon');
-		o.validate = asciiLength(1, 36);
-		o.description = _('Optional; sent as all zeros when empty.');
+		o.validate = function(sectionId, value) {
+			var mode = lineMode.formvalue(sectionId);
+
+			return validatePrintableAscii(value, 1, mode === 'gpon' ? 10 : 36);
+		};
+		o.description = _('GPON uses a PLOAM password of up to 10 bytes. XG-PON and XGS-PON use a Registration-ID of up to 36 bytes. An empty value is sent as zeros.');
 
 		s = m.section(form.TypedSection, 'omci', _('OMCI settings'));
 		s.anonymous = false;
@@ -169,7 +176,7 @@ return view.extend({
 		s.tab('identity', _('ONU identity'));
 		s.tab('compatibility', _('Compatibility'));
 
-		o = s.taboption('authentication', form.DummyValue, 'line', _('XG-PON configuration'));
+		o = s.taboption('authentication', form.DummyValue, 'line', _('PON line configuration'));
 		o.default = '-';
 
 		o = s.taboption('authentication', form.DummyValue, 'device', _('OMCI interface'));

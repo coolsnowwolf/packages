@@ -84,9 +84,12 @@ function displayMpcpState(value) {
 function displayOnuState(value) {
 	switch (value) {
 	case 'O1': return _('O1 — Initial');
+	case 'O2': return _('O2 — Standby');
+	case 'O3': return _('O3 — Serial number');
 	case 'O2_3': return _('O2-3 — Serial number');
 	case 'O4': return _('O4 — Ranging');
 	case 'O5': return _('O5 — Operation');
+	case 'O6': return _('O6 — Popup');
 	case 'O7': return _('O7 — Emergency stop');
 	default: return value || _('Unknown');
 	}

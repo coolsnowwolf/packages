@@ -12,6 +12,7 @@
 #include <linux/uaccess.h>
 #include <net/netlink.h>
 
+#include "airoha-xpon-gpon.h"
 #include "airoha-xpon-private.h"
 #include "airoha-xpon-epon.h"
 
@@ -110,7 +111,7 @@ int airoha_xpon_put_status(struct sk_buff *reply, struct airoha_xpon *xpon)
 		                                  "unknown" };
 	struct airoha_pon_frontend_diagnostics optics = {};
 	struct nlattr *group;
-	bool epon, active_epon;
+	bool epon, active_epon, gpon;
 	int optics_error, ret = -EMSGSIZE;
 
 	/* Read I2C telemetry outside the line-state lock used by protocol IRQs. */
@@ -122,6 +123,9 @@ int airoha_xpon_put_status(struct sk_buff *reply, struct airoha_xpon *xpon)
 	epon = airoha_xpon_mode_is_epon(xpon->active_mode_valid ?
 	                                        xpon->active_mode :
 	                                        xpon->configured_mode);
+
+	gpon = (xpon->active_mode_valid ? xpon->active_mode :
+		 xpon->configured_mode) == AIROHA_XPON_MODE_GPON;
 
 	group = nla_nest_start(reply, AIROHA_XPON_ATTR_LINE);
 	if (!group)
@@ -148,7 +152,10 @@ int airoha_xpon_put_status(struct sk_buff *reply, struct airoha_xpon *xpon)
 		goto out;
 	if (nla_put_u8(reply, XPON_LINE_RX_ACTIVE, xpon->rx_active))
 		goto out;
-	if (!epon &&
+	if (gpon && nla_put_u8(reply, XPON_LINE_PHY_READY,
+			      airoha_xpon_gpon_synced(xpon)))
+		goto out;
+	if (!epon && !gpon &&
 	    nla_put_u8(reply, XPON_LINE_PHY_READY,
 	               xpon->rx_active &&
 	                       !!(airoha_pon_phy_read(
@@ -158,6 +165,7 @@ int airoha_xpon_put_status(struct sk_buff *reply, struct airoha_xpon *xpon)
 	if (nla_put_string(
 		    reply, XPON_LINE_XGTC_SYNC,
 		    epon ? "not-applicable" :
+		    gpon ? (airoha_xpon_gpon_synced(xpon) ? "in-sync" : "hunt") :
 		    !xpon->rx_active ?
 			   "hunt" :
 			   airoha_xgpon_sync_name(FIELD_GET(
