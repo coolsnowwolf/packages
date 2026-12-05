@@ -51,6 +51,7 @@ enum airoha_xpon_line_attr {
 	XPON_LINE_PCS_SYNC,
 	XPON_LINE_PCS_PROFILE_VALID,
 	XPON_LINE_PCS_PROFILE,
+	XPON_LINE_GPON_SUPPORTED,
 };
 
 enum airoha_xpon_frontend_attr {

@@ -87,12 +87,29 @@ function parseStorageList(output) {
 
 return view.extend({
 	load: function() {
-		return fs.exec('/usr/libexec/airoha-pon-data', [ 'list' ]).then(function(result) {
+		var storage = fs.exec('/usr/libexec/airoha-pon-data', [ 'list' ]).then(function(result) {
 			if (result.code != 0)
 				throw new Error(result.stderr || result.stdout || _('Unable to list storage.'));
 
 			return parseStorageList(result.stdout);
 		});
+
+		var capabilities = uci.load('pon').then(function() {
+			return Promise.all(uci.sections('pon', 'xpon').map(function(section) {
+				if (!section.device)
+					return [ section['.name'], false ];
+
+				return fs.exec('/usr/sbin/ponctl', [ '--device', section.device, 'status', '--json' ])
+					.then(function(result) {
+						var snapshot = result.code === 0 ? JSON.parse(result.stdout) : {};
+						return [ section['.name'], snapshot.line?.gpon_supported === true ];
+					}).catch(function() {
+						return [ section['.name'], false ];
+					});
+			}));
+		}).then(Object.fromEntries);
+
+		return Promise.all([ storage, capabilities ]);
 	},
 
 	handleBoardDataUpload: function(storages, selector) {
@@ -118,8 +135,9 @@ return view.extend({
 		});
 	},
 
-	render: function(storages) {
-		var m, s, o, selector;
+	render: function(data) {
+		var storages = data[0], gponSupported = data[1];
+		var m, s, o, selector, lineMode;
 
 		m = new form.Map('pon', _('PON'),
 			_('Project source:') +
@@ -134,19 +152,33 @@ return view.extend({
 		o = s.option(form.DummyValue, 'device', _('PON interface'));
 		o.default = '-';
 
-		o = s.option(form.ListValue, 'mode', _('Line mode'));
+		o = lineMode = s.option(form.ListValue, 'mode', _('Line mode'));
 		o.default = '';
 		o.value('', _('Driver default'));
 		o.value('xgpon', _('XG-PON'));
 		o.value('xgspon', _('XGS-PON'));
 		o.value('epon-10g-1g', _('10G-EPON 10G/1G'));
 		o.value('epon-10g-10g', _('10G-EPON 10G/10G'));
+		var renderLineMode = o.renderWidget;
+		o.renderWidget = function(sectionId, optionIndex, cfgvalue) {
+			if (!gponSupported[sectionId])
+				return renderLineMode.call(this, sectionId, optionIndex, cfgvalue);
+
+			this.value('gpon', _('GPON'));
+			try {
+				return renderLineMode.call(this, sectionId, optionIndex, cfgvalue);
+			} finally {
+				this.keylist.pop();
+				this.vallist.pop();
+			}
+		};
 
 		o = s.option(form.Value, 'serial_number', _('Serial number (SN)'));
 		o.placeholder = _('Board serial number');
 		o.rmempty = true;
 		o.validate = validateSerialNumber;
 		o.depends('mode', '');
+		o.depends('mode', 'gpon');
 		o.depends('mode', 'xgpon');
 		o.depends('mode', 'xgspon');
 
@@ -154,10 +186,17 @@ return view.extend({
 		o.password = true;
 		o.rmempty = true;
 		o.depends('mode', '');
+		o.depends('mode', 'gpon');
 		o.depends('mode', 'xgpon');
 		o.depends('mode', 'xgspon');
-		o.validate = asciiLength(1, 36);
-		o.description = _('Optional; sent as all zeros when empty.');
+		o.validate = function(sectionId, value) {
+			var mode = lineMode.formvalue(sectionId);
+
+			return validatePrintableAscii(value, 1, mode === 'gpon' ? 10 : 36);
+		};
+		o.description = Object.values(gponSupported).some(Boolean)
+			? _('GPON uses a PLOAM password of up to 10 bytes. XG-PON and XGS-PON use a Registration-ID of up to 36 bytes. An empty value is sent as zeros.')
+			: _('Optional; sent as all zeros when empty.');
 
 		s = m.section(form.TypedSection, 'omci', _('OMCI settings'));
 		s.anonymous = false;
@@ -169,7 +208,7 @@ return view.extend({
 		s.tab('identity', _('ONU identity'));
 		s.tab('compatibility', _('Compatibility'));
 
-		o = s.taboption('authentication', form.DummyValue, 'line', _('XG-PON configuration'));
+		o = s.taboption('authentication', form.DummyValue, 'line', _('PON line configuration'));
 		o.default = '-';
 
 		o = s.taboption('authentication', form.DummyValue, 'device', _('OMCI interface'));

@@ -16,6 +16,8 @@
 #include "airoha-xpon-regs.h"
 
 struct attribute_group;
+struct platform_device;
+struct ploam_priv;
 struct crypto_sync_skcipher;
 struct device;
 struct net_device;
@@ -257,6 +259,12 @@ struct airoha_xpon_data_path_state {
 struct airoha_xpon {
 	struct device *dev;
 	struct dentry *debug_dir;
+	void __iomem *gpon_base;
+	struct ploam_priv *gpon_ploam;
+	unsigned long gpon_deadline;
+	unsigned long gpon_ber_due;
+	u32 gpon_ber_interval;
+	u16 gpon_omcc;
 	void __iomem *xgpon_base;
 	void __iomem *epon_base;
 	void __iomem *pon_phy_base;

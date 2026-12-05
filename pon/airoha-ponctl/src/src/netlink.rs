@@ -357,6 +357,7 @@ const LINE_FIELDS: &[(&str, StatusKind)] = &[
     ("pcs_sync", StatusKind::Bool),
     ("pcs_profile_valid", StatusKind::Bool),
     ("pcs_profile", StatusKind::String),
+    ("gpon_supported", StatusKind::Bool),
 ];
 
 const FRONTEND_FIELDS: &[(&str, StatusKind)] = &[

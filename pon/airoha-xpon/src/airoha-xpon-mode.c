@@ -191,6 +191,8 @@ int airoha_xpon_set_mode_locked(struct airoha_xpon *xpon,
 	next = airoha_xpon_mode_info(mode);
 	if (!next)
 		return -EINVAL;
+	if (mode == AIROHA_XPON_MODE_GPON && !xpon->gpon_base)
+		return -EOPNOTSUPP;
 	if (mode == xpon->configured_mode)
 		return 0;
 	xpon->configured_mode = mode;
