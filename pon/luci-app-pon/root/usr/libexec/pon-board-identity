@@ -42,10 +42,20 @@ load_field()
 
 load_storage()
 {
-	json_load "$(cat /etc/board.json)" || fail "Cannot read board layout"
-	json_select pon_data && json_select "$name" ||
-		fail "Unknown board data target: $name"
+	local layout
+
+	layout="$(cat /etc/board.json)"
+	json_load "$layout" || fail "Cannot read board layout"
+	json_select identity && json_select targets && json_select "$name" ||
+		fail "Unknown identity target: $name"
+	json_get_var readonly readonly
 	json_get_var storage type
+	if [ -z "$storage" ]; then
+		json_load "$layout" || fail "Cannot read board layout"
+		json_select pon_data && json_select "$name" ||
+			fail "Unknown board data target: $name"
+		json_get_var storage type
+	fi
 	json_get_var capacity size
 	json_get_var parent parent
 	case "$capacity" in ''|*[!0-9]*) fail "Invalid target size" ;; esac
@@ -89,7 +99,7 @@ read_image()
 {
 	local output="$1"
 
-	if [ "$storage" = mtd ] &&
+	if [ "$storage" = mtd ] && [ "$readonly" != 1 ] &&
 	   [ "$(cat "/sys/class/mtd/${target##*/}/type")" = nand ]; then
 		# Read NAND through the same bad-block mapping used by mtd write.
 		nanddump -q --bb=skipbad -l "$capacity" -f "$output" "$target" ||
@@ -134,6 +144,7 @@ trap cleanup EXIT
 work="$(mktemp -d /tmp/pon-board-identity.XXXXXX)" || fail "Cannot create work directory"
 
 load_storage
+[ "$action" != write ] || [ "$readonly" != 1 ] || fail "Board identity target is read-only"
 locate_target
 read_image "$work/current"
 

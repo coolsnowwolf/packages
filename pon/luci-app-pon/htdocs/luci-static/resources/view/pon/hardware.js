@@ -49,14 +49,20 @@ return view.extend({
 
 	render: function(identity) {
 		var m = new form.JSONMap(identity.data, _('Hardware identity'));
+		var targets = identity.layout.targets || {};
+		var writable = Object.keys(targets).some(function(target) {
+			return !targets[target].readonly;
+		});
 
 		this.layout = identity.layout;
 		this.data = identity.data;
 		this.original = JSON.parse(JSON.stringify(identity.data));
-		m.readonly = !L.hasViewPermission();
+		m.readonly = !L.hasViewPermission() || !writable;
+		if (!writable)
+			this.handleSave = null;
 
-		Object.keys(identity.layout.targets || {}).forEach(function(target) {
-			var fields = identity.layout.targets[target].fields || {};
+		Object.keys(targets).forEach(function(target) {
+			var fields = targets[target].fields || {};
 			var s = m.section(form.NamedSection, target, 'identity', target);
 
 			Object.keys(fields).forEach(function(field) {
@@ -64,6 +70,8 @@ return view.extend({
 
 				if (fields[field].kind == 'mac')
 					o.datatype = 'macaddr';
+				if (targets[target].readonly)
+					o.readonly = true;
 				o.rmempty = true;
 			});
 		});
@@ -80,6 +88,9 @@ return view.extend({
 			var results = [];
 
 			Object.keys(self.layout.targets || {}).forEach(function(target) {
+				if (self.layout.targets[target].readonly)
+					return;
+
 				var args = [ 'write', target ];
 
 				Object.keys(self.layout.targets[target].fields || {}).forEach(function(field) {
