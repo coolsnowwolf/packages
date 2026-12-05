@@ -14,6 +14,7 @@ on:
     paths:
       - 'Makefile'
       - 'src/**'
+      - 'scripts/**'
 
 permissions:
   contents: write
@@ -112,7 +113,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p artifacts feed/vmlinux-btf
-          cp -a Makefile src feed/vmlinux-btf/
+          cp -a Makefile src scripts feed/vmlinux-btf/
           [ ! -f README.md ] || cp -a README.md feed/vmlinux-btf/
 
           image="docker.io/openwrt/sdk:${{ matrix.arch }}-${{ matrix.sdk }}"
@@ -126,6 +127,20 @@ jobs:
             "${image}" \
             bash -c '
               set -e
+              export_btf_diagnostics() {
+                result=$?
+                trap - EXIT
+                set +e
+                for report in /builder/build_dir/target-*/vmlinux-btf-*/coverage.json; do
+                  [ -f "$report" ] || continue
+                  pkg_dir="$(dirname "$report")"
+                  mkdir -p /artifacts/diagnostics
+                  tar --exclude="*.o" -czf "/artifacts/diagnostics/$(basename "$pkg_dir").tar.gz" \
+                    -C "$pkg_dir" coverage.json probes
+                done
+                exit "$result"
+              }
+              trap export_btf_diagnostics EXIT
               # Install host dwarves/pahole (Bullseye has dwarves; Bookworm/Alpine have dwarves/pahole)
               if command -v apt-get >/dev/null 2>&1; then
                 if [ -f /etc/debian_version ] && grep -q '^11' /etc/debian_version; then
@@ -133,10 +148,10 @@ jobs:
                   rm -rf /etc/apt/sources.list.d/*
                 fi
                 apt-get update -o Acquire::Check-Valid-Until=false || apt-get update
-                apt-get install -y --no-install-recommends dwarves llvm || apt-get install -y dwarves llvm || apt-get install -y pahole
+                apt-get install -y --no-install-recommends python3 dwarves llvm || apt-get install -y python3 dwarves llvm || apt-get install -y python3 pahole
                 rm -rf /var/lib/apt/lists/*
               elif command -v apk >/dev/null 2>&1; then
-                apk add --no-cache dwarves
+                apk add --no-cache python3 dwarves
               fi
 
               # Verify pahole binary exists and is executable
@@ -175,6 +190,15 @@ jobs:
             '
 
           sudo chown -R "$USER:$USER" "${{ github.workspace }}/artifacts"
+
+      - name: Upload BTF diagnostics
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: btf-diagnostics-${{ matrix.arch }}-${{ matrix.sdk }}
+          path: artifacts/diagnostics/*.tar.gz
+          if-no-files-found: ignore
+          retention-days: 3
 
       - name: Show built files
         shell: bash
@@ -232,6 +256,7 @@ jobs:
         uses: actions/download-artifact@v8
         with:
           path: release-dist
+          pattern: '*-openwrt-*'
           merge-multiple: true
 
       - name: Create or update GitHub release

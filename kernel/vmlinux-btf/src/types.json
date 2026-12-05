@@ -1,0 +1,1945 @@
+[
+  {
+    "name": "bio",
+    "header": "linux/bio.h",
+    "types": [
+      "struct folio_iter",
+      "struct bio_list",
+      "struct bio_set"
+    ]
+  },
+  {
+    "name": "blk_integrity",
+    "header": "linux/blk-integrity.h",
+    "types": [
+      "enum blk_integrity_flags"
+    ]
+  },
+  {
+    "name": "blk_mq",
+    "header": "linux/blk-mq.h",
+    "types": [
+      "enum rq_end_io_ret",
+      "enum mq_rq_state",
+      "struct request",
+      "enum blk_eh_timer_return",
+      "struct blk_mq_hw_ctx",
+      "struct blk_mq_queue_map",
+      "enum hctx_type",
+      "struct blk_mq_tag_set",
+      "struct blk_mq_queue_data",
+      "struct blk_mq_ops",
+      "struct blk_mq_tags",
+      "struct rq_map_data",
+      "struct req_iterator"
+    ]
+  },
+  {
+    "name": "blk_types",
+    "header": "linux/blk_types.h",
+    "types": [
+      "struct block_device",
+      "struct bio_issue",
+      "struct bio",
+      "enum req_op",
+      "enum req_flag_bits",
+      "enum stat_group",
+      "struct blk_rq_stat"
+    ]
+  },
+  {
+    "name": "blkdev",
+    "header": "linux/blkdev.h",
+    "types": [
+      "struct partition_meta_info",
+      "enum blk_integrity_checksum",
+      "struct blk_integrity",
+      "struct gendisk",
+      "struct queue_limits",
+      "struct blk_independent_access_range",
+      "struct blk_independent_access_ranges",
+      "struct request_queue",
+      "struct rq_list",
+      "struct blk_plug",
+      "struct blk_plug_cb",
+      "enum blk_default_limits",
+      "enum blk_unique_id",
+      "struct block_device_operations",
+      "struct blk_holder_ops",
+      "struct io_comp_batch"
+    ]
+  },
+  {
+    "name": "bpf",
+    "header": "linux/bpf.h",
+    "types": [
+      "struct bpf_iter_seq_info",
+      "struct bpf_map_ops",
+      "enum btf_field_type",
+      "enum bpf_cgroup_storage_type",
+      "struct btf_field_kptr",
+      "struct btf_field_graph_root",
+      "struct btf_field",
+      "struct btf_record",
+      "struct bpf_rb_node_kern",
+      "struct bpf_list_node_kern",
+      "struct bpf_map_owner",
+      "struct bpf_map",
+      "struct bpf_map_dev_ops",
+      "struct bpf_offloaded_map",
+      "enum bpf_type_flag",
+      "enum bpf_arg_type",
+      "enum bpf_return_type",
+      "struct bpf_func_proto",
+      "enum bpf_access_type",
+      "enum bpf_reg_type",
+      "struct bpf_insn_access_aux",
+      "struct bpf_prog_ops",
+      "struct bpf_verifier_ops",
+      "struct bpf_prog_offload_ops",
+      "struct bpf_prog_offload",
+      "struct btf_func_model",
+      "struct bpf_tramp_links",
+      "struct bpf_ksym",
+      "enum bpf_tramp_prog_type",
+      "struct bpf_tramp_image",
+      "struct bpf_trampoline",
+      "struct bpf_attach_target_info",
+      "struct bpf_dispatcher_prog",
+      "struct bpf_dispatcher",
+      "struct bpf_dynptr_kern",
+      "enum bpf_dynptr_type",
+      "struct bpf_func_info_aux",
+      "enum bpf_jit_poke_reason",
+      "struct bpf_jit_poke_descriptor",
+      "struct bpf_ctx_arg_aux",
+      "struct btf_mod_pair",
+      "struct bpf_prog_aux",
+      "struct bpf_prog",
+      "struct bpf_array_aux",
+      "struct bpf_link",
+      "struct bpf_link_ops",
+      "struct bpf_tramp_link",
+      "struct bpf_shim_tramp_link",
+      "struct bpf_tracing_link",
+      "struct bpf_raw_tp_link",
+      "struct bpf_link_primer",
+      "struct bpf_mount_opts",
+      "struct bpf_token",
+      "struct bpf_struct_ops",
+      "struct bpf_struct_ops_arg_info",
+      "struct bpf_struct_ops_desc",
+      "enum bpf_struct_ops_state",
+      "struct bpf_struct_ops_common_value",
+      "struct bpf_dummy_ops_state",
+      "struct bpf_dummy_ops",
+      "struct bpf_array",
+      "struct bpf_event_entry",
+      "struct bpf_prog_array_item",
+      "struct bpf_prog_array",
+      "struct bpf_empty_prog_array",
+      "struct bpf_run_ctx",
+      "struct bpf_cg_run_ctx",
+      "struct bpf_trace_run_ctx",
+      "struct bpf_tramp_run_ctx",
+      "enum bpf_iter_task_type",
+      "struct bpf_iter_aux_info",
+      "enum bpf_iter_feature",
+      "struct bpf_iter_reg",
+      "struct bpf_iter_meta",
+      "struct bpf_iter__bpf_map_elem",
+      "struct bpf_core_ctx",
+      "struct sk_reuseport_kern",
+      "enum bpf_text_poke_type",
+      "struct bpf_bprintf_data",
+      "struct bpf_key"
+    ]
+  },
+  {
+    "name": "bpf_cgroup",
+    "header": "linux/bpf-cgroup.h",
+    "types": [
+      "struct bpf_storage_buffer",
+      "struct bpf_cgroup_storage",
+      "struct bpf_cgroup_link",
+      "struct bpf_prog_list"
+    ]
+  },
+  {
+    "name": "bpf_local_storage",
+    "header": "linux/bpf_local_storage.h",
+    "types": [
+      "struct bpf_local_storage_map_bucket",
+      "struct bpf_local_storage_map",
+      "struct bpf_local_storage_data",
+      "struct bpf_local_storage_elem",
+      "struct bpf_local_storage",
+      "struct bpf_local_storage_cache"
+    ]
+  },
+  {
+    "name": "bpf_lsm",
+    "header": "linux/bpf_lsm.h",
+    "types": [
+      "struct bpf_storage_blob"
+    ]
+  },
+  {
+    "name": "bpf_uapi",
+    "header": "uapi/linux/bpf.h",
+    "types": [
+      "enum bpf_cond_pseudo_jmp",
+      "struct bpf_insn",
+      "struct bpf_lpm_trie_key",
+      "struct bpf_lpm_trie_key_hdr",
+      "struct bpf_lpm_trie_key_u8",
+      "struct bpf_cgroup_storage_key",
+      "enum bpf_cgroup_iter_order",
+      "union bpf_iter_link_info",
+      "enum bpf_cmd",
+      "enum bpf_map_type",
+      "enum bpf_prog_type",
+      "enum bpf_attach_type",
+      "enum bpf_link_type",
+      "enum bpf_perf_event_type",
+      "enum bpf_addr_space_cast",
+      "enum bpf_stats_type",
+      "enum bpf_stack_build_id_status",
+      "struct bpf_stack_build_id",
+      "union bpf_attr",
+      "enum bpf_func_id",
+      "enum bpf_adj_room_mode",
+      "enum bpf_hdr_start_off",
+      "enum bpf_lwt_encap_mode",
+      "struct __sk_buff",
+      "struct bpf_tunnel_key",
+      "struct bpf_xfrm_state",
+      "enum bpf_ret_code",
+      "struct bpf_sock",
+      "struct bpf_tcp_sock",
+      "struct bpf_sock_tuple",
+      "enum tcx_action_base",
+      "struct bpf_xdp_sock",
+      "enum xdp_action",
+      "struct xdp_md",
+      "struct bpf_devmap_val",
+      "struct bpf_cpumap_val",
+      "enum sk_action",
+      "struct sk_msg_md",
+      "struct sk_reuseport_md",
+      "struct bpf_prog_info",
+      "struct bpf_map_info",
+      "struct bpf_btf_info",
+      "struct bpf_link_info",
+      "struct bpf_sock_addr",
+      "struct bpf_sock_ops",
+      "struct bpf_perf_event_value",
+      "struct bpf_cgroup_dev_ctx",
+      "struct bpf_raw_tracepoint_args",
+      "struct bpf_fib_lookup",
+      "struct bpf_redir_neigh",
+      "enum bpf_check_mtu_ret",
+      "enum bpf_task_fd_type",
+      "struct bpf_flow_keys",
+      "struct bpf_func_info",
+      "struct bpf_line_info",
+      "struct bpf_spin_lock",
+      "struct bpf_timer",
+      "struct bpf_wq",
+      "struct bpf_dynptr",
+      "struct bpf_list_head",
+      "struct bpf_list_node",
+      "struct bpf_rb_root",
+      "struct bpf_rb_node",
+      "struct bpf_refcount",
+      "struct bpf_sysctl",
+      "struct bpf_sockopt",
+      "struct bpf_pidns_info",
+      "struct bpf_sk_lookup",
+      "struct btf_ptr",
+      "enum bpf_core_relo_kind",
+      "struct bpf_core_relo",
+      "struct bpf_iter_num",
+      "enum bpf_kfunc_flags"
+    ]
+  },
+  {
+    "name": "bpf_verifier",
+    "header": "linux/bpf_verifier.h",
+    "types": [
+      "enum bpf_reg_liveness",
+      "struct bpf_active_lock",
+      "enum bpf_iter_state",
+      "struct bpf_reg_state",
+      "enum bpf_stack_slot_type",
+      "struct bpf_stack_state",
+      "struct bpf_reference_state",
+      "struct bpf_retval_range",
+      "struct bpf_func_state",
+      "struct bpf_insn_hist_entry",
+      "struct bpf_verifier_state",
+      "struct bpf_verifier_state_list",
+      "struct bpf_loop_inline_state",
+      "struct bpf_map_ptr_state",
+      "struct bpf_insn_aux_data",
+      "struct bpf_verifier_log",
+      "struct bpf_subprog_arg_info",
+      "enum priv_stack_mode",
+      "struct bpf_subprog_info",
+      "struct backtrack_state",
+      "struct bpf_id_pair",
+      "struct bpf_idmap",
+      "struct bpf_idset",
+      "struct bpf_verifier_env"
+    ]
+  },
+  {
+    "name": "bridge",
+    "header": "linux/if_bridge.h",
+    "types": [
+      "struct br_ip",
+      "struct br_ip_list"
+    ]
+  },
+  {
+    "name": "bridge_private",
+    "header": "net/bridge/br_private.h",
+    "types": [
+      "struct bridge_id",
+      "struct mac_addr",
+      "struct bridge_mcast_own_query",
+      "struct bridge_mcast_other_query",
+      "struct bridge_mcast_querier",
+      "struct bridge_mcast_stats",
+      "struct br_mdb_src_entry",
+      "struct br_mdb_config",
+      "struct net_bridge_mcast_port",
+      "struct net_bridge_mcast",
+      "struct br_tunnel_info",
+      "struct net_bridge_vlan",
+      "struct net_bridge_vlan_group",
+      "struct net_bridge_fdb_key",
+      "struct net_bridge_fdb_entry",
+      "struct net_bridge_fdb_flush_desc",
+      "struct net_bridge_mcast_gc",
+      "struct net_bridge_group_src",
+      "struct net_bridge_port_group_sg_key",
+      "struct net_bridge_port_group",
+      "struct net_bridge_mdb_entry",
+      "struct net_bridge_port",
+      "enum net_bridge_opts",
+      "struct net_bridge",
+      "struct br_input_skb_cb",
+      "enum br_pkt_type",
+      "struct br_frame_type",
+      "struct nf_br_ops"
+    ]
+  },
+  {
+    "name": "bridge_vlan",
+    "header": "net/bridge/br_private_tunnel.h",
+    "types": [
+      "struct vtunnel_info"
+    ]
+  },
+  {
+    "name": "cfg80211",
+    "header": "net/cfg80211.h",
+    "types": [
+      "enum ieee80211_channel_flags",
+      "struct ieee80211_channel",
+      "enum ieee80211_rate_flags",
+      "enum ieee80211_bss_type",
+      "enum ieee80211_privacy",
+      "struct ieee80211_rate",
+      "struct ieee80211_he_obss_pd",
+      "struct cfg80211_he_bss_color",
+      "struct ieee80211_sta_ht_cap",
+      "struct ieee80211_sta_vht_cap",
+      "struct ieee80211_sta_he_cap",
+      "struct ieee80211_eht_mcs_nss_supp",
+      "struct ieee80211_sta_eht_cap",
+      "struct ieee80211_sband_iftype_data",
+      "enum ieee80211_edmg_bw_config",
+      "struct ieee80211_edmg",
+      "struct ieee80211_sta_s1g_cap",
+      "struct ieee80211_supported_band",
+      "struct vif_params",
+      "struct key_params",
+      "struct cfg80211_chan_def",
+      "struct cfg80211_bitrate_mask",
+      "struct cfg80211_tid_cfg",
+      "struct cfg80211_tid_config",
+      "struct cfg80211_fils_aad",
+      "struct cfg80211_set_hw_timestamp",
+      "enum survey_info_flags",
+      "struct survey_info",
+      "struct cfg80211_crypto_settings",
+      "struct cfg80211_mbssid_config",
+      "struct cfg80211_mbssid_elems",
+      "struct cfg80211_rnr_elems",
+      "struct cfg80211_beacon_data",
+      "struct mac_address",
+      "struct cfg80211_acl_data",
+      "struct cfg80211_fils_discovery",
+      "struct cfg80211_unsol_bcast_probe_resp",
+      "struct cfg80211_ap_settings",
+      "struct cfg80211_ap_update",
+      "struct cfg80211_csa_settings",
+      "struct cfg80211_color_change_settings",
+      "struct iface_combination_params",
+      "enum station_parameters_apply_mask",
+      "struct sta_txpwr",
+      "struct link_station_parameters",
+      "struct link_station_del_parameters",
+      "struct cfg80211_ttlm_params",
+      "struct station_parameters",
+      "struct station_del_parameters",
+      "enum cfg80211_station_type",
+      "enum rate_info_flags",
+      "enum rate_info_bw",
+      "struct rate_info",
+      "enum bss_param_flags",
+      "struct sta_bss_parameters",
+      "struct cfg80211_txq_stats",
+      "struct cfg80211_tid_stats",
+      "struct station_info",
+      "struct cfg80211_sar_sub_specs",
+      "struct cfg80211_sar_specs",
+      "struct cfg80211_sar_freq_ranges",
+      "struct cfg80211_sar_capa",
+      "enum monitor_flags",
+      "enum mpath_info_flags",
+      "struct mpath_info",
+      "struct bss_parameters",
+      "struct mesh_config",
+      "struct mesh_setup",
+      "struct ocb_setup",
+      "struct ieee80211_txq_params",
+      "struct cfg80211_ssid",
+      "struct cfg80211_scan_info",
+      "struct cfg80211_scan_6ghz_params",
+      "struct cfg80211_scan_request",
+      "struct cfg80211_match_set",
+      "struct cfg80211_sched_scan_plan",
+      "struct cfg80211_bss_select_adjust",
+      "struct cfg80211_sched_scan_request",
+      "enum cfg80211_signal_type",
+      "struct cfg80211_inform_bss",
+      "struct cfg80211_bss_ies",
+      "struct cfg80211_bss",
+      "struct cfg80211_auth_request",
+      "struct cfg80211_assoc_link",
+      "enum cfg80211_assoc_req_flags",
+      "struct cfg80211_assoc_request",
+      "struct cfg80211_deauth_request",
+      "struct cfg80211_disassoc_request",
+      "struct cfg80211_ibss_params",
+      "struct cfg80211_bss_selection",
+      "struct cfg80211_connect_params",
+      "enum cfg80211_connect_params_changed",
+      "enum wiphy_params_flags",
+      "struct cfg80211_pmksa",
+      "struct cfg80211_pkt_pattern",
+      "struct cfg80211_wowlan_tcp",
+      "struct cfg80211_wowlan",
+      "struct cfg80211_coalesce_rules",
+      "struct cfg80211_coalesce",
+      "struct cfg80211_wowlan_nd_match",
+      "struct cfg80211_wowlan_nd_info",
+      "struct cfg80211_wowlan_wakeup",
+      "struct cfg80211_gtk_rekey_data",
+      "struct cfg80211_update_ft_ies_params",
+      "struct cfg80211_mgmt_tx_params",
+      "struct cfg80211_dscp_exception",
+      "struct cfg80211_dscp_range",
+      "struct cfg80211_qos_map",
+      "struct cfg80211_nan_conf",
+      "enum cfg80211_nan_conf_changes",
+      "struct cfg80211_nan_func_filter",
+      "struct cfg80211_nan_func",
+      "struct cfg80211_pmk_conf",
+      "struct cfg80211_external_auth_params",
+      "struct cfg80211_ftm_responder_stats",
+      "struct cfg80211_pmsr_ftm_result",
+      "struct cfg80211_pmsr_result",
+      "struct cfg80211_pmsr_ftm_request_peer",
+      "struct cfg80211_pmsr_request_peer",
+      "struct cfg80211_pmsr_request",
+      "struct cfg80211_update_owe_info",
+      "struct mgmt_frame_regs",
+      "struct cfg80211_ops",
+      "enum wiphy_flags",
+      "struct ieee80211_iface_limit",
+      "struct ieee80211_iface_combination",
+      "struct ieee80211_txrx_stypes",
+      "enum wiphy_wowlan_support_flags",
+      "struct wiphy_wowlan_tcp_support",
+      "struct wiphy_wowlan_support",
+      "struct wiphy_coalesce_support",
+      "enum wiphy_vendor_command_flags",
+      "enum wiphy_opmode_flag",
+      "struct sta_opmode_info",
+      "struct wiphy_vendor_command",
+      "struct wiphy_iftype_ext_capab",
+      "struct cfg80211_pmsr_capabilities",
+      "struct wiphy_iftype_akm_suites",
+      "struct wiphy_radio_freq_range",
+      "struct wiphy_radio",
+      "struct wiphy",
+      "struct wiphy_work",
+      "struct wiphy_delayed_work",
+      "struct wiphy_hrtimer_work",
+      "enum ieee80211_ap_reg_power",
+      "struct wireless_dev",
+      "struct radiotap_align_size",
+      "struct ieee80211_radiotap_namespace",
+      "struct ieee80211_radiotap_vendor_namespaces",
+      "struct ieee80211_radiotap_iterator",
+      "enum cfg80211_rnr_iter_ret",
+      "enum cfg80211_bss_frame_type",
+      "struct cfg80211_rx_assoc_resp_data",
+      "struct cfg80211_assoc_failure",
+      "struct cfg80211_fils_resp_params",
+      "struct cfg80211_connect_resp_params",
+      "struct cfg80211_roam_info",
+      "struct cfg80211_rx_info",
+      "struct cfg80211_tx_status",
+      "struct cfg80211_beaconing_check_config",
+      "struct cfg80211_ft_event_params",
+      "struct cfg80211_nan_match_params"
+    ]
+  },
+  {
+    "name": "cgroup",
+    "header": "linux/cgroup.h",
+    "types": [
+      "struct css_task_iter",
+      "struct cgroup_namespace"
+    ]
+  },
+  {
+    "name": "cgroup_defs",
+    "header": "linux/cgroup-defs.h",
+    "types": [
+      "enum cgroup_subsys_id",
+      "struct cgroup_file",
+      "struct cgroup_subsys_state",
+      "struct css_set",
+      "struct cgroup_base_stat",
+      "struct cgroup_rstat_cpu",
+      "struct cgroup_freezer_state",
+      "struct cgroup",
+      "struct cgroup_root",
+      "struct cftype",
+      "struct cgroup_subsys",
+      "struct cgroup_of_peak",
+      "struct sock_cgroup_data"
+    ]
+  },
+  {
+    "name": "cgroup_netclassid",
+    "header": "net/cls_cgroup.h",
+    "types": [
+      "struct cgroup_cls_state"
+    ]
+  },
+  {
+    "name": "cgroup_rdma",
+    "header": "linux/cgroup_rdma.h",
+    "types": [
+      "enum rdmacg_resource_type",
+      "struct rdma_cgroup",
+      "struct rdmacg_device"
+    ]
+  },
+  {
+    "name": "conntrack",
+    "header": "net/netfilter/nf_conntrack.h",
+    "types": [
+      "struct nf_ct_udp",
+      "union nf_conntrack_proto",
+      "union nf_conntrack_expect_proto",
+      "struct nf_conntrack_net_ecache",
+      "struct nf_conntrack_net",
+      "struct nf_conn",
+      "struct nf_ct_iter_data"
+    ]
+  },
+  {
+    "name": "conntrack_acct",
+    "header": "net/netfilter/nf_conntrack_acct.h",
+    "types": [
+      "struct nf_conn_counter",
+      "struct nf_conn_acct"
+    ]
+  },
+  {
+    "name": "conntrack_ecache",
+    "header": "net/netfilter/nf_conntrack_ecache.h",
+    "types": [
+      "enum nf_ct_ecache_state",
+      "struct nf_conntrack_ecache",
+      "struct nf_ct_event",
+      "struct nf_exp_event",
+      "struct nf_ct_event_notifier"
+    ]
+  },
+  {
+    "name": "conntrack_expect",
+    "header": "net/netfilter/nf_conntrack_expect.h",
+    "types": [
+      "struct nf_conntrack_expect",
+      "struct nf_conntrack_expect_policy"
+    ]
+  },
+  {
+    "name": "conntrack_ext",
+    "header": "net/netfilter/nf_conntrack_extend.h",
+    "types": [
+      "enum nf_ct_ext_id",
+      "struct nf_ct_ext"
+    ]
+  },
+  {
+    "name": "conntrack_helper",
+    "header": "net/netfilter/nf_conntrack_helper.h",
+    "types": [
+      "enum nf_ct_helper_flags",
+      "struct nf_conntrack_helper",
+      "struct nf_conn_help",
+      "struct nf_ct_helper_expectfn",
+      "struct nf_conntrack_nat_helper"
+    ]
+  },
+  {
+    "name": "conntrack_labels",
+    "header": "net/netfilter/nf_conntrack_labels.h",
+    "types": [
+      "struct nf_conn_labels"
+    ]
+  },
+  {
+    "name": "conntrack_proto",
+    "header": "net/netfilter/nf_conntrack_l4proto.h",
+    "types": [
+      "struct nf_conntrack_l4proto"
+    ]
+  },
+  {
+    "name": "conntrack_seqadj",
+    "header": "net/netfilter/nf_conntrack_seqadj.h",
+    "types": [
+      "struct nf_ct_seqadj",
+      "struct nf_conn_seqadj"
+    ]
+  },
+  {
+    "name": "conntrack_timeout",
+    "header": "net/netfilter/nf_conntrack_timeout.h",
+    "types": [
+      "struct nf_ct_timeout",
+      "struct nf_conn_timeout",
+      "struct nf_ct_timeout_hooks"
+    ]
+  },
+  {
+    "name": "conntrack_timestamp",
+    "header": "net/netfilter/nf_conntrack_timestamp.h",
+    "types": [
+      "struct nf_conn_tstamp"
+    ]
+  },
+  {
+    "name": "conntrack_tuple",
+    "header": "net/netfilter/nf_conntrack_tuple.h",
+    "types": [
+      "struct nf_conntrack_man",
+      "struct nf_conntrack_tuple",
+      "struct nf_conntrack_tuple_mask",
+      "struct nf_conntrack_tuple_hash"
+    ]
+  },
+  {
+    "name": "fib_rules",
+    "header": "net/fib_rules.h",
+    "types": [
+      "struct fib_kuid_range",
+      "struct fib_rule",
+      "struct fib_lookup_arg",
+      "struct fib_rules_ops",
+      "struct fib_rule_notifier_info"
+    ]
+  },
+  {
+    "name": "fib4",
+    "header": "net/ip_fib.h",
+    "types": [
+      "struct fib_config",
+      "struct fib_nh_exception",
+      "struct fnhe_hash_bucket",
+      "struct fib_nh_common",
+      "struct fib_nh",
+      "struct fib_info",
+      "struct fib_result",
+      "struct fib_result_nl",
+      "struct fib_rt_info",
+      "struct fib_entry_notifier_info",
+      "struct fib_nh_notifier_info",
+      "struct fib_table",
+      "struct fib_dump_filter"
+    ]
+  },
+  {
+    "name": "fib6",
+    "header": "net/ip6_fib.h",
+    "types": [
+      "struct fib6_config",
+      "struct fib6_node",
+      "struct fib6_gc_args",
+      "struct rt6key",
+      "struct rt6_exception_bucket",
+      "struct rt6_exception",
+      "struct fib6_nh",
+      "struct fib6_info",
+      "struct rt6_info",
+      "struct fib6_result",
+      "enum fib6_walk_state",
+      "struct fib6_walker",
+      "struct rt6_statistics",
+      "struct fib6_table",
+      "struct fib6_entry_notifier_info",
+      "struct ipv6_route_iter",
+      "struct bpf_iter__ipv6_route"
+    ]
+  },
+  {
+    "name": "flow",
+    "header": "net/flow.h",
+    "types": [
+      "struct flowi_tunnel",
+      "struct flowi_common",
+      "union flowi_uli",
+      "struct flowi4",
+      "struct flowi6",
+      "struct flowi"
+    ]
+  },
+  {
+    "name": "flow_classifier",
+    "header": "net/flow_offload.h",
+    "types": [
+      "struct flow_match",
+      "struct flow_match_meta",
+      "struct flow_match_basic",
+      "struct flow_match_control",
+      "struct flow_match_eth_addrs",
+      "struct flow_match_vlan",
+      "struct flow_match_arp",
+      "struct flow_match_ipv4_addrs",
+      "struct flow_match_ipv6_addrs",
+      "struct flow_match_ip",
+      "struct flow_match_ports",
+      "struct flow_match_ports_range",
+      "struct flow_match_icmp",
+      "struct flow_match_tcp",
+      "struct flow_match_ipsec",
+      "struct flow_match_mpls",
+      "struct flow_match_enc_keyid",
+      "struct flow_match_enc_opts",
+      "struct flow_match_ct",
+      "struct flow_match_pppoe",
+      "struct flow_match_l2tpv3",
+      "enum flow_action_id",
+      "enum flow_action_mangle_base",
+      "enum flow_action_hw_stats_bit",
+      "enum flow_action_hw_stats",
+      "struct flow_action_cookie",
+      "struct flow_action_entry",
+      "struct flow_action",
+      "struct flow_rule",
+      "struct flow_stats",
+      "enum flow_block_command",
+      "enum flow_block_binder_type",
+      "struct flow_block",
+      "struct flow_block_offload",
+      "struct flow_block_indr",
+      "struct flow_block_cb",
+      "enum flow_cls_command",
+      "struct flow_cls_common_offload",
+      "struct flow_cls_offload",
+      "enum offload_act_command",
+      "struct flow_offload_action"
+    ]
+  },
+  {
+    "name": "flow_dissector",
+    "header": "net/flow_dissector.h",
+    "types": [
+      "struct flow_dissector_key_control",
+      "enum flow_dissector_ctrl_flags",
+      "enum flow_dissect_ret",
+      "struct flow_dissector_key_basic",
+      "struct flow_dissector_key_tags",
+      "struct flow_dissector_key_vlan",
+      "struct flow_dissector_mpls_lse",
+      "struct flow_dissector_key_mpls",
+      "struct flow_dissector_key_enc_opts",
+      "struct flow_dissector_key_keyid",
+      "struct flow_dissector_key_ipv4_addrs",
+      "struct flow_dissector_key_ipv6_addrs",
+      "struct flow_dissector_key_tipc",
+      "struct flow_dissector_key_addrs",
+      "struct flow_dissector_key_arp",
+      "struct flow_dissector_key_ports",
+      "struct flow_dissector_key_ports_range",
+      "struct flow_dissector_key_icmp",
+      "struct flow_dissector_key_eth_addrs",
+      "struct flow_dissector_key_tcp",
+      "struct flow_dissector_key_ip",
+      "struct flow_dissector_key_meta",
+      "struct flow_dissector_key_ct",
+      "struct flow_dissector_key_hash",
+      "struct flow_dissector_key_num_of_vlans",
+      "struct flow_dissector_key_pppoe",
+      "struct flow_dissector_key_l2tpv3",
+      "struct flow_dissector_key_ipsec",
+      "struct flow_dissector_key_cfm",
+      "enum flow_dissector_key_id",
+      "struct flow_dissector_key",
+      "struct flow_dissector",
+      "struct flow_keys_basic",
+      "struct flow_keys",
+      "struct flow_keys_digest",
+      "struct bpf_flow_dissector"
+    ]
+  },
+  {
+    "name": "flow_offload",
+    "header": "net/netfilter/nf_flow_table.h",
+    "types": [
+      "struct nf_flow_key",
+      "struct nf_flow_match",
+      "struct nf_flow_rule",
+      "struct nf_flowtable_type",
+      "enum nf_flowtable_flags",
+      "struct nf_flowtable",
+      "enum flow_offload_tuple_dir",
+      "enum flow_offload_xmit_type",
+      "struct flow_offload_tuple",
+      "struct flow_offload_tuple_rhash",
+      "enum nf_flow_flags",
+      "enum flow_offload_type",
+      "struct flow_offload",
+      "struct nf_flow_route",
+      "struct flow_ports"
+    ]
+  },
+  {
+    "name": "geneve",
+    "header": "net/geneve.h",
+    "types": [
+      "struct geneve_opt",
+      "struct genevehdr"
+    ]
+  },
+  {
+    "name": "gre",
+    "header": "net/gre.h",
+    "types": [
+      "struct gre_base_hdr",
+      "struct gre_full_hdr",
+      "struct gre_protocol"
+    ]
+  },
+  {
+    "name": "inet6",
+    "header": "net/if_inet6.h",
+    "types": [
+      "struct inet6_ifaddr",
+      "struct ip6_sf_socklist",
+      "struct ipv6_mc_socklist",
+      "struct ip6_sf_list",
+      "struct ifmcaddr6",
+      "struct ipv6_ac_socklist",
+      "struct ifacaddr6",
+      "struct ipv6_devstat",
+      "struct inet6_dev"
+    ]
+  },
+  {
+    "name": "io_uring",
+    "header": "linux/io_uring_types.h",
+    "types": [
+      "enum io_uring_cmd_flags",
+      "struct io_wq_work_node",
+      "struct io_wq_work_list",
+      "struct io_wq_work",
+      "struct io_fixed_file",
+      "struct io_file_table",
+      "struct io_hash_bucket",
+      "struct io_hash_table",
+      "struct io_uring_task",
+      "struct io_uring",
+      "struct io_rings",
+      "struct io_restriction",
+      "struct io_submit_link",
+      "struct io_submit_state",
+      "struct io_alloc_cache",
+      "struct io_ring_ctx",
+      "struct io_tw_state",
+      "struct io_task_work",
+      "struct io_cqe",
+      "struct io_cmd_data",
+      "struct io_kiocb",
+      "struct io_overflow_cqe"
+    ]
+  },
+  {
+    "name": "io_uring_uapi",
+    "header": "uapi/linux/io_uring.h",
+    "types": [
+      "struct io_uring_sqe",
+      "enum io_uring_sqe_flags_bit",
+      "enum io_uring_op",
+      "enum io_uring_msg_ring_flags",
+      "struct io_uring_cqe",
+      "struct io_sqring_offsets",
+      "struct io_cqring_offsets",
+      "struct io_uring_params",
+      "enum io_uring_register_op",
+      "enum io_wq_type",
+      "struct io_uring_files_update",
+      "struct io_uring_rsrc_register",
+      "struct io_uring_rsrc_update",
+      "struct io_uring_rsrc_update2",
+      "struct io_uring_probe_op",
+      "struct io_uring_probe",
+      "struct io_uring_restriction",
+      "struct io_uring_clock_register",
+      "struct io_uring_clone_buffers",
+      "struct io_uring_buf",
+      "struct io_uring_buf_ring",
+      "enum io_uring_register_pbuf_ring_flags",
+      "struct io_uring_buf_reg",
+      "struct io_uring_buf_status",
+      "struct io_uring_napi",
+      "enum io_uring_register_restriction_op",
+      "struct io_uring_getevents_arg",
+      "struct io_uring_sync_cancel_reg",
+      "struct io_uring_file_index_range",
+      "struct io_uring_recvmsg_out",
+      "enum io_uring_socket_op"
+    ]
+  },
+  {
+    "name": "iomap",
+    "header": "linux/iomap.h",
+    "types": [
+      "struct iomap",
+      "struct iomap_folio_ops",
+      "struct iomap_ops",
+      "struct iomap_iter",
+      "struct iomap_ioend",
+      "struct iomap_writeback_ops",
+      "struct iomap_writepage_ctx",
+      "struct iomap_dio_ops"
+    ]
+  },
+  {
+    "name": "ipc_namespace",
+    "header": "linux/ipc_namespace.h",
+    "types": [
+      "struct ipc_ids",
+      "struct ipc_namespace"
+    ]
+  },
+  {
+    "name": "ipv6",
+    "header": "net/ipv6.h",
+    "types": [
+      "struct frag_hdr",
+      "struct hop_jumbo_hdr",
+      "struct ip6_fraglist_iter",
+      "struct ip6_frag_state",
+      "struct ip6_ra_chain",
+      "struct ipv6_txoptions",
+      "enum flowlabel_reflect",
+      "struct ip6_flowlabel",
+      "struct ipv6_fl_socklist",
+      "struct ipcm6_cookie"
+    ]
+  },
+  {
+    "name": "lwtunnel",
+    "header": "net/lwtunnel.h",
+    "types": [
+      "struct lwtunnel_state",
+      "struct lwtunnel_encap_ops"
+    ]
+  },
+  {
+    "name": "mac80211",
+    "header": "net/mac80211.h",
+    "types": [
+      "enum ieee80211_max_queues",
+      "enum ieee80211_ac_numbers",
+      "struct ieee80211_tx_queue_params",
+      "struct ieee80211_low_level_stats",
+      "enum ieee80211_chanctx_change",
+      "struct ieee80211_chan_req",
+      "struct ieee80211_chanctx_conf",
+      "enum ieee80211_chanctx_switch_mode",
+      "struct ieee80211_vif_chanctx_switch",
+      "enum ieee80211_bss_change",
+      "enum ieee80211_event_type",
+      "enum ieee80211_rssi_event_data",
+      "struct ieee80211_rssi_event",
+      "enum ieee80211_mlme_event_data",
+      "enum ieee80211_mlme_event_status",
+      "struct ieee80211_mlme_event",
+      "struct ieee80211_ba_event",
+      "struct ieee80211_event",
+      "struct ieee80211_mu_group_data",
+      "struct ieee80211_ftm_responder_params",
+      "struct ieee80211_fils_discovery",
+      "struct ieee80211_parsed_tpe_eirp",
+      "struct ieee80211_parsed_tpe_psd",
+      "struct ieee80211_parsed_tpe",
+      "struct ieee80211_bss_conf",
+      "enum mac80211_tx_info_flags",
+      "enum mac80211_tx_control_flags",
+      "enum mac80211_tx_status_flags",
+      "enum mac80211_rate_control_flags",
+      "struct ieee80211_tx_rate",
+      "struct ieee80211_tx_info",
+      "struct ieee80211_rate_status",
+      "struct ieee80211_tx_status",
+      "struct ieee80211_scan_ies",
+      "enum mac80211_rx_flags",
+      "enum mac80211_rx_encoding_flags",
+      "enum mac80211_rx_encoding",
+      "struct ieee80211_rx_status",
+      "enum ieee80211_conf_flags",
+      "enum ieee80211_conf_changed",
+      "enum ieee80211_smps_mode",
+      "struct ieee80211_conf",
+      "struct ieee80211_channel_switch",
+      "enum ieee80211_vif_flags",
+      "enum ieee80211_offload_flags",
+      "struct ieee80211_vif_cfg",
+      "struct ieee80211_neg_ttlm",
+      "enum ieee80211_neg_ttlm_res",
+      "struct ieee80211_vif",
+      "enum ieee80211_key_flags",
+      "struct ieee80211_key_conf",
+      "struct ieee80211_key_seq",
+      "enum set_key_cmd",
+      "enum ieee80211_sta_state",
+      "enum ieee80211_sta_rx_bandwidth",
+      "struct ieee80211_sta_rates",
+      "struct ieee80211_sta_txpwr",
+      "struct ieee80211_sta_aggregates",
+      "struct ieee80211_link_sta",
+      "struct ieee80211_sta",
+      "enum sta_notify_cmd",
+      "struct ieee80211_tx_control",
+      "struct ieee80211_txq",
+      "enum ieee80211_hw_flags",
+      "struct ieee80211_hw",
+      "struct ieee80211_scan_request",
+      "struct ieee80211_tdls_ch_sw_params",
+      "enum ieee80211_filter_flags",
+      "enum ieee80211_ampdu_mlme_action",
+      "struct ieee80211_ampdu_params",
+      "enum ieee80211_frame_release_type",
+      "enum ieee80211_rate_control_changed",
+      "enum ieee80211_roc_type",
+      "enum ieee80211_reconfig_type",
+      "struct ieee80211_prep_tx_info",
+      "struct ieee80211_ops",
+      "struct ieee80211_tpt_blink",
+      "enum ieee80211_tpt_led_trigger_flags",
+      "struct ieee80211_mutable_offsets",
+      "struct ieee80211_ema_beacons",
+      "enum ieee80211_interface_iteration_flags",
+      "struct ieee80211_tx_rate_control",
+      "enum rate_control_capabilities",
+      "struct rate_control_ops",
+      "struct ieee80211_noa_data"
+    ]
+  },
+  {
+    "name": "memcontrol",
+    "header": "linux/memcontrol.h",
+    "types": [
+      "enum memcg_stat_item",
+      "enum memcg_memory_event",
+      "struct mem_cgroup_reclaim_cookie",
+      "struct mem_cgroup_id",
+      "struct mem_cgroup_reclaim_iter",
+      "struct mem_cgroup_per_node",
+      "struct mem_cgroup_threshold",
+      "struct mem_cgroup_threshold_ary",
+      "struct mem_cgroup_thresholds",
+      "struct memcg_cgwb_frn",
+      "struct obj_cgroup",
+      "struct mem_cgroup",
+      "enum page_memcg_data_flags",
+      "enum objext_flags",
+      "struct slabobj_ext"
+    ]
+  },
+  {
+    "name": "modules",
+    "header": "linux/netfilter.h",
+    "types": [
+      "struct nf_hook_state",
+      "enum nf_hook_ops_type",
+      "struct nf_hook_ops",
+      "struct nf_hook_entry",
+      "struct nf_hook_entries_rcu_head",
+      "struct nf_hook_entries",
+      "struct nf_sockopt_ops",
+      "struct nf_nat_hook",
+      "struct nf_ct_hook",
+      "struct nfnl_ct_hook",
+      "struct nf_defrag_hook"
+    ]
+  },
+  {
+    "name": "namespace",
+    "header": "linux/nsproxy.h",
+    "types": [
+      "struct nsproxy",
+      "struct nsset"
+    ]
+  },
+  {
+    "name": "nat",
+    "header": "net/netfilter/nf_nat.h",
+    "types": [
+      "enum nf_nat_manip_type",
+      "union nf_conntrack_nat_help",
+      "struct nf_conn_nat"
+    ]
+  },
+  {
+    "name": "net_namespace",
+    "header": "net/net_namespace.h",
+    "types": [
+      "struct net",
+      "struct pernet_operations"
+    ]
+  },
+  {
+    "name": "nexthop",
+    "header": "net/nexthop.h",
+    "types": [
+      "struct nh_config",
+      "struct nh_info",
+      "struct nh_res_bucket",
+      "struct nh_res_table",
+      "struct nh_grp_entry_stats",
+      "struct nh_grp_entry",
+      "struct nh_group",
+      "struct nexthop",
+      "enum nexthop_event_type",
+      "enum nh_notifier_info_type",
+      "struct nh_notifier_single_info",
+      "struct nh_notifier_grp_entry_info",
+      "struct nh_notifier_grp_info",
+      "struct nh_notifier_res_bucket_info",
+      "struct nh_notifier_res_table_info",
+      "struct nh_notifier_grp_hw_stats_entry_info",
+      "struct nh_notifier_grp_hw_stats_info",
+      "struct nh_notifier_info"
+    ]
+  },
+  {
+    "name": "nftables",
+    "header": "net/netfilter/nf_tables.h",
+    "types": [
+      "struct nft_pktinfo",
+      "struct nft_verdict",
+      "struct nft_data",
+      "struct nft_regs",
+      "struct nft_regs_track",
+      "struct nft_ctx",
+      "enum nft_data_desc_flags",
+      "struct nft_data_desc",
+      "struct nft_userdata",
+      "struct nft_elem_priv",
+      "struct nft_set_elem",
+      "enum nft_iter_type",
+      "struct nft_set_iter",
+      "struct nft_set_desc",
+      "enum nft_set_class",
+      "struct nft_set_estimate",
+      "struct nft_expr",
+      "struct nft_set_ops",
+      "struct nft_set_type",
+      "struct nft_set_elem_expr",
+      "struct nft_set",
+      "struct nft_set_binding",
+      "enum nft_set_extensions",
+      "struct nft_set_ext_type",
+      "struct nft_set_ext_tmpl",
+      "struct nft_set_ext",
+      "struct nft_timeout",
+      "struct nft_expr_type",
+      "enum nft_trans_phase",
+      "struct nft_expr_ops",
+      "struct nft_rule",
+      "struct nft_rule_dp",
+      "struct nft_rule_dp_last",
+      "struct nft_rule_blob",
+      "enum nft_chain_types",
+      "struct nft_chain_validate_state",
+      "struct nft_chain",
+      "struct nft_chain_type",
+      "struct nft_stats",
+      "struct nft_hook",
+      "struct nft_base_chain",
+      "struct nft_table",
+      "struct nft_object_hash_key",
+      "struct nft_object",
+      "struct nft_object_type",
+      "struct nft_object_ops",
+      "struct nft_flowtable",
+      "struct nft_traceinfo",
+      "struct nft_trans",
+      "struct nft_trans_binding",
+      "struct nft_trans_rule",
+      "struct nft_trans_set",
+      "struct nft_trans_chain",
+      "struct nft_trans_table",
+      "enum nft_trans_elem_flags",
+      "struct nft_trans_elem",
+      "struct nft_trans_obj",
+      "struct nft_trans_flowtable",
+      "struct nft_trans_gc",
+      "struct nftables_pernet"
+    ]
+  },
+  {
+    "name": "nftables_offload",
+    "header": "net/netfilter/nf_tables_offload.h",
+    "types": [
+      "enum nft_offload_reg_flags",
+      "struct nft_offload_reg",
+      "enum nft_offload_dep_type",
+      "struct nft_offload_ctx",
+      "struct nft_flow_key",
+      "struct nft_flow_match",
+      "struct nft_flow_rule"
+    ]
+  },
+  {
+    "name": "ns_common",
+    "header": "linux/ns_common.h",
+    "types": [
+      "struct ns_common"
+    ]
+  },
+  {
+    "name": "perf",
+    "header": "linux/perf_event.h",
+    "types": [
+      "struct perf_guest_info_callbacks",
+      "struct perf_callchain_entry",
+      "struct perf_callchain_entry_ctx",
+      "struct perf_raw_frag",
+      "struct perf_raw_record",
+      "struct perf_branch_stack",
+      "struct hw_perf_event_extra",
+      "struct hw_perf_event",
+      "enum perf_pmu_scope",
+      "struct pmu",
+      "enum perf_addr_filter_action_t",
+      "struct perf_addr_filter",
+      "struct perf_addr_filters_head",
+      "struct perf_addr_filter_range",
+      "enum perf_event_state",
+      "struct swevent_hlist",
+      "struct pmu_event_list",
+      "struct perf_event",
+      "struct perf_event_pmu_context",
+      "struct perf_event_groups",
+      "struct perf_event_context",
+      "struct perf_cpu_pmu_context",
+      "struct perf_cpu_context",
+      "struct perf_output_handle",
+      "struct bpf_perf_event_data_kern",
+      "struct perf_cgroup_info",
+      "struct perf_cgroup",
+      "struct perf_sample_data",
+      "struct perf_pmu_events_attr",
+      "struct perf_pmu_events_ht_attr",
+      "struct perf_pmu_events_hybrid_attr",
+      "struct perf_pmu_format_hybrid_attr"
+    ]
+  },
+  {
+    "name": "perf_uapi",
+    "header": "uapi/linux/perf_event.h",
+    "types": [
+      "enum perf_type_id",
+      "enum perf_hw_id",
+      "enum perf_hw_cache_id",
+      "enum perf_hw_cache_op_id",
+      "enum perf_hw_cache_op_result_id",
+      "enum perf_sw_ids",
+      "enum perf_event_sample_format",
+      "enum perf_branch_sample_type_shift",
+      "enum perf_branch_sample_type",
+      "enum perf_sample_regs_abi",
+      "enum perf_event_read_format",
+      "struct perf_event_attr",
+      "struct perf_event_query_bpf",
+      "enum perf_event_ioc_flags",
+      "struct perf_event_mmap_page",
+      "struct perf_event_header",
+      "struct perf_ns_link_info",
+      "enum perf_event_type",
+      "enum perf_record_ksymbol_type",
+      "enum perf_bpf_event_type",
+      "enum perf_callchain_context",
+      "union perf_mem_data_src",
+      "struct perf_branch_entry",
+      "union perf_sample_weight"
+    ]
+  },
+  {
+    "name": "pid_namespace",
+    "header": "linux/pid_namespace.h",
+    "types": [
+      "struct pid_namespace"
+    ]
+  },
+  {
+    "name": "private",
+    "header": "fs/mount.h",
+    "types": [
+      "struct mnt_namespace",
+      "struct mnt_pcp",
+      "struct mountpoint",
+      "struct mount",
+      "struct proc_mounts"
+    ]
+  },
+  {
+    "name": "qdisc",
+    "header": "net/sch_generic.h",
+    "types": [
+      "struct qdisc_rate_table",
+      "enum qdisc_state_t",
+      "enum qdisc_state2_t",
+      "struct qdisc_size_table",
+      "struct qdisc_skb_head",
+      "struct Qdisc",
+      "struct Qdisc_class_ops",
+      "enum qdisc_class_ops_flags",
+      "struct Qdisc_ops",
+      "struct tcf_result",
+      "struct tcf_proto_ops",
+      "enum tcf_proto_ops_flags",
+      "struct tcf_proto",
+      "struct qdisc_skb_cb",
+      "struct tcf_chain",
+      "struct tcf_block",
+      "struct Qdisc_class_common",
+      "struct Qdisc_class_hash",
+      "enum net_xmit_qdisc_t",
+      "struct tc_skb_cb",
+      "struct psched_ratecfg",
+      "struct psched_pktrate",
+      "struct mini_Qdisc",
+      "struct mini_Qdisc_pair"
+    ]
+  },
+  {
+    "name": "regulatory",
+    "header": "net/regulatory.h",
+    "types": [
+      "enum environment_cap",
+      "struct regulatory_request",
+      "enum ieee80211_regulatory_flags",
+      "struct ieee80211_freq_range",
+      "struct ieee80211_power_rule",
+      "struct ieee80211_wmm_ac",
+      "struct ieee80211_wmm_rule",
+      "struct ieee80211_reg_rule",
+      "struct ieee80211_regdomain"
+    ]
+  },
+  {
+    "name": "route4",
+    "header": "net/route.h",
+    "types": [
+      "struct rtable",
+      "struct ip_rt_acct",
+      "struct rt_cache_stat"
+    ]
+  },
+  {
+    "name": "route6",
+    "header": "net/ip6_route.h",
+    "types": [
+      "struct route_info",
+      "struct rt6_rtnl_dump_arg"
+    ]
+  },
+  {
+    "name": "tc_action",
+    "header": "net/act_api.h",
+    "types": [
+      "struct tcf_idrinfo",
+      "struct tc_action",
+      "struct tc_action_ops",
+      "struct tc_action_net"
+    ]
+  },
+  {
+    "name": "tc_bpf",
+    "header": "net/tc_act/tc_bpf.h",
+    "types": [
+      "struct tcf_bpf"
+    ]
+  },
+  {
+    "name": "tc_classifier",
+    "header": "net/pkt_cls.h",
+    "types": [
+      "struct tcf_walker",
+      "struct tcf_block_ext_info",
+      "struct tcf_qevent",
+      "struct tcf_exts",
+      "struct tcf_pkt_info",
+      "struct tcf_ematch",
+      "struct tcf_ematch_tree",
+      "struct tcf_ematch_ops",
+      "struct tc_cls_u32_knode",
+      "struct tc_cls_u32_hnode",
+      "enum tc_clsu32_command",
+      "struct tc_cls_u32_offload",
+      "enum tc_matchall_command",
+      "struct tc_cls_matchall_offload",
+      "enum tc_clsbpf_command",
+      "struct tc_cls_bpf_offload",
+      "struct tc_cookie",
+      "struct tc_qopt_offload_stats",
+      "enum tc_mq_command",
+      "struct tc_mq_opt_offload_graft_params",
+      "struct tc_mq_qopt_offload",
+      "enum tc_htb_command",
+      "struct tc_htb_qopt_offload",
+      "enum tc_red_command",
+      "struct tc_red_qopt_offload_params",
+      "struct tc_red_qopt_offload",
+      "enum tc_gred_command",
+      "struct tc_gred_vq_qopt_offload_params",
+      "struct tc_gred_qopt_offload_params",
+      "struct tc_gred_qopt_offload_stats",
+      "struct tc_gred_qopt_offload",
+      "enum tc_prio_command",
+      "struct tc_prio_qopt_offload_params",
+      "struct tc_prio_qopt_offload_graft_params",
+      "struct tc_prio_qopt_offload",
+      "enum tc_root_command",
+      "struct tc_root_qopt_offload",
+      "enum tc_ets_command",
+      "struct tc_ets_qopt_offload_replace_params",
+      "struct tc_ets_qopt_offload_graft_params",
+      "struct tc_ets_qopt_offload",
+      "enum tc_tbf_command",
+      "struct tc_tbf_qopt_offload_replace_params",
+      "struct tc_tbf_qopt_offload",
+      "enum tc_fifo_command",
+      "struct tc_fifo_qopt_offload"
+    ]
+  },
+  {
+    "name": "tc_connmark",
+    "header": "net/tc_act/tc_connmark.h",
+    "types": [
+      "struct tcf_connmark_parms",
+      "struct tcf_connmark_info"
+    ]
+  },
+  {
+    "name": "tc_csum",
+    "header": "net/tc_act/tc_csum.h",
+    "types": [
+      "struct tcf_csum_params",
+      "struct tcf_csum"
+    ]
+  },
+  {
+    "name": "tc_ct",
+    "header": "net/tc_act/tc_ct.h",
+    "types": [
+      "struct tcf_ct_params",
+      "struct tcf_ct"
+    ]
+  },
+  {
+    "name": "tc_ctinfo",
+    "header": "net/tc_act/tc_ctinfo.h",
+    "types": [
+      "struct tcf_ctinfo_params",
+      "struct tcf_ctinfo"
+    ]
+  },
+  {
+    "name": "tc_gact",
+    "header": "net/tc_act/tc_gact.h",
+    "types": [
+      "struct tcf_gact"
+    ]
+  },
+  {
+    "name": "tc_gate",
+    "header": "net/tc_act/tc_gate.h",
+    "types": [
+      "struct action_gate_entry",
+      "struct tcfg_gate_entry",
+      "struct tcf_gate_params",
+      "struct tcf_gate"
+    ]
+  },
+  {
+    "name": "tc_ife",
+    "header": "net/tc_act/tc_ife.h",
+    "types": [
+      "struct tcf_ife_params",
+      "struct tcf_ife_info",
+      "struct tcf_meta_info",
+      "struct tcf_meta_ops"
+    ]
+  },
+  {
+    "name": "tc_mirred",
+    "header": "net/tc_act/tc_mirred.h",
+    "types": [
+      "struct tcf_mirred"
+    ]
+  },
+  {
+    "name": "tc_mpls",
+    "header": "net/tc_act/tc_mpls.h",
+    "types": [
+      "struct tcf_mpls_params",
+      "struct tcf_mpls"
+    ]
+  },
+  {
+    "name": "tc_nat",
+    "header": "net/tc_act/tc_nat.h",
+    "types": [
+      "struct tcf_nat_parms",
+      "struct tcf_nat"
+    ]
+  },
+  {
+    "name": "tc_pedit",
+    "header": "net/tc_act/tc_pedit.h",
+    "types": [
+      "struct tcf_pedit_key_ex",
+      "struct tcf_pedit_parms",
+      "struct tcf_pedit"
+    ]
+  },
+  {
+    "name": "tc_police",
+    "header": "net/tc_act/tc_police.h",
+    "types": [
+      "struct tcf_police_params",
+      "struct tcf_police",
+      "struct tc_police_compat"
+    ]
+  },
+  {
+    "name": "tc_sample",
+    "header": "net/tc_act/tc_sample.h",
+    "types": [
+      "struct tcf_sample"
+    ]
+  },
+  {
+    "name": "tc_skbedit",
+    "header": "net/tc_act/tc_skbedit.h",
+    "types": [
+      "struct tcf_skbedit_params",
+      "struct tcf_skbedit"
+    ]
+  },
+  {
+    "name": "tc_skbmod",
+    "header": "net/tc_act/tc_skbmod.h",
+    "types": [
+      "struct tcf_skbmod_params",
+      "struct tcf_skbmod"
+    ]
+  },
+  {
+    "name": "tc_tunnel_key",
+    "header": "net/tc_act/tc_tunnel_key.h",
+    "types": [
+      "struct tcf_tunnel_key_params",
+      "struct tcf_tunnel_key"
+    ]
+  },
+  {
+    "name": "tc_vlan",
+    "header": "net/tc_act/tc_vlan.h",
+    "types": [
+      "struct tcf_vlan_params",
+      "struct tcf_vlan"
+    ]
+  },
+  {
+    "name": "time_namespace",
+    "header": "linux/time_namespace.h",
+    "types": [
+      "struct timens_offsets",
+      "struct time_namespace",
+      "struct proc_timens_offset"
+    ]
+  },
+  {
+    "name": "trace_events",
+    "header": "linux/trace_events.h",
+    "types": [
+      "struct trace_dynamic_info",
+      "struct trace_entry",
+      "struct trace_iterator",
+      "enum trace_iter_flags",
+      "struct trace_event_functions",
+      "struct trace_event",
+      "enum print_line_t",
+      "enum trace_flag_type",
+      "enum trace_reg",
+      "struct trace_event_fields",
+      "struct trace_event_class",
+      "struct trace_event_buffer",
+      "struct trace_event_call",
+      "enum dynevent_type",
+      "struct dynevent_cmd",
+      "struct synth_field_desc",
+      "struct synth_event_trace_state",
+      "struct trace_event_file",
+      "enum event_trigger_type"
+    ]
+  },
+  {
+    "name": "tracepoint",
+    "header": "linux/tracepoint.h",
+    "types": [
+      "struct trace_eval_map",
+      "struct tp_module"
+    ]
+  },
+  {
+    "name": "tun",
+    "header": "linux/if_tun.h",
+    "types": [
+      "struct tun_msg_ctl",
+      "struct tun_xdp_hdr"
+    ]
+  },
+  {
+    "name": "tun_uapi",
+    "header": "uapi/linux/if_tun.h",
+    "types": [
+      "struct tun_pi",
+      "struct tun_filter"
+    ]
+  },
+  {
+    "name": "tunnel",
+    "header": "net/ip_tunnels.h",
+    "types": [
+      "struct ip_tunnel_key",
+      "struct ip_tunnel_encap",
+      "struct ip_tunnel_info",
+      "struct ip_tunnel_6rd_parm",
+      "struct ip_tunnel_prl_entry",
+      "struct ip_tunnel_parm_kern",
+      "struct ip_tunnel",
+      "struct tnl_ptk_info",
+      "struct ip_tunnel_net",
+      "struct ip_tunnel_encap_ops"
+    ]
+  },
+  {
+    "name": "tunnel6",
+    "header": "net/ip6_tunnel.h",
+    "types": [
+      "struct __ip6_tnl_fmr",
+      "struct __ip6_tnl_parm",
+      "struct ip6_tnl",
+      "struct ip6_tnl_encap_ops",
+      "struct ipv6_tlv_tnl_enc_lim"
+    ]
+  },
+  {
+    "name": "udp_tunnel",
+    "header": "net/udp_tunnel.h",
+    "types": [
+      "struct udp_port_cfg",
+      "struct udp_tunnel_sock_cfg",
+      "enum udp_parsable_tunnel_type",
+      "struct udp_tunnel_info",
+      "enum udp_tunnel_nic_info_flags",
+      "struct udp_tunnel_nic_shared",
+      "struct udp_tunnel_nic_shared_node",
+      "struct udp_tunnel_nic_info",
+      "struct udp_tunnel_nic_ops"
+    ]
+  },
+  {
+    "name": "unix",
+    "header": "net/af_unix.h",
+    "types": [
+      "struct unix_vertex",
+      "struct unix_edge",
+      "struct unix_address",
+      "struct unix_skb_parms",
+      "struct scm_stat",
+      "struct unix_sock"
+    ]
+  },
+  {
+    "name": "user_namespace",
+    "header": "linux/user_namespace.h",
+    "types": [
+      "struct uid_gid_extent",
+      "struct uid_gid_map",
+      "enum ucount_type",
+      "enum rlimit_type",
+      "struct user_namespace",
+      "struct ucounts"
+    ]
+  },
+  {
+    "name": "uts_namespace",
+    "header": "linux/utsname.h",
+    "types": [
+      "enum uts_proc",
+      "struct uts_namespace"
+    ]
+  },
+  {
+    "name": "vxlan",
+    "header": "net/vxlan.h",
+    "types": [
+      "struct vxlanhdr",
+      "struct vxlanhdr_gbp",
+      "struct vxlanhdr_gpe",
+      "struct vxlan_metadata",
+      "struct vxlan_sock",
+      "union vxlan_addr",
+      "struct vxlan_rdst",
+      "struct vxlan_config",
+      "struct vxlan_vni_stats",
+      "struct vxlan_vni_stats_pcpu",
+      "struct vxlan_dev_node",
+      "struct vxlan_vni_node",
+      "struct vxlan_vni_group",
+      "struct vxlan_dev",
+      "struct switchdev_notifier_vxlan_fdb_info"
+    ]
+  },
+  {
+    "name": "wireless",
+    "header": "linux/ieee80211.h",
+    "types": [
+      "struct ieee80211_hdr",
+      "struct ieee80211_hdr_3addr",
+      "struct ieee80211_qos_hdr",
+      "struct ieee80211_qos_hdr_4addr",
+      "struct ieee80211_trigger",
+      "struct ieee80211s_hdr",
+      "enum ieee80211_preq_flags",
+      "enum ieee80211_preq_target_flags",
+      "struct ieee80211_quiet_ie",
+      "struct ieee80211_msrment_ie",
+      "struct ieee80211_channel_sw_ie",
+      "struct ieee80211_ext_chansw_ie",
+      "struct ieee80211_sec_chan_offs_ie",
+      "struct ieee80211_mesh_chansw_params_ie",
+      "struct ieee80211_wide_bw_chansw_ie",
+      "struct ieee80211_tim_ie",
+      "struct ieee80211_meshconf_ie",
+      "enum mesh_config_capab_flags",
+      "struct ieee80211_rann_ie",
+      "enum ieee80211_rann_flags",
+      "enum ieee80211_ht_chanwidth_values",
+      "enum ieee80211_vht_opmode_bits",
+      "enum ieee80211_s1g_chanwidth",
+      "struct ieee80211_tpc_report_ie",
+      "struct ieee80211_addba_ext_ie",
+      "struct ieee80211_s1g_bcn_compat_ie",
+      "struct ieee80211_s1g_oper_ie",
+      "struct ieee80211_aid_response_ie",
+      "struct ieee80211_s1g_cap",
+      "struct ieee80211_ext",
+      "enum ieee80211_twt_setup_cmd",
+      "struct ieee80211_twt_params",
+      "struct ieee80211_twt_setup",
+      "struct ieee80211_ttlm_elem",
+      "struct ieee80211_bss_load_elem",
+      "struct ieee80211_mgmt",
+      "struct ieee80211_mmie",
+      "struct ieee80211_mmie_16",
+      "struct ieee80211_vendor_ie",
+      "struct ieee80211_wmm_ac_param",
+      "struct ieee80211_wmm_param_ie",
+      "struct ieee80211_rts",
+      "struct ieee80211_cts",
+      "struct ieee80211_pspoll",
+      "struct ieee80211_ch_switch_timing",
+      "struct ieee80211_tdls_lnkie",
+      "struct ieee80211_tdls_data",
+      "enum ieee80211_p2p_attr_id",
+      "struct ieee80211_p2p_noa_desc",
+      "struct ieee80211_p2p_noa_attr",
+      "struct ieee80211_bar",
+      "struct ieee80211_mcs_info",
+      "struct ieee80211_ht_cap",
+      "enum ieee80211_max_ampdu_length_exp",
+      "enum ieee80211_vht_max_ampdu_length_exp",
+      "enum ieee80211_min_mpdu_spacing",
+      "struct ieee80211_ht_operation",
+      "struct ieee80211_vht_mcs_info",
+      "enum ieee80211_vht_mcs_support",
+      "struct ieee80211_vht_cap",
+      "enum ieee80211_vht_chanwidth",
+      "struct ieee80211_vht_operation",
+      "struct ieee80211_he_cap_elem",
+      "enum ieee80211_he_mcs_support",
+      "struct ieee80211_he_mcs_nss_supp",
+      "struct ieee80211_he_operation",
+      "struct ieee80211_he_spr",
+      "struct ieee80211_he_mu_edca_param_ac_rec",
+      "struct ieee80211_mu_edca_param_set",
+      "struct ieee80211_eht_mcs_nss_supp_20mhz_only",
+      "struct ieee80211_eht_mcs_nss_supp_bw",
+      "struct ieee80211_eht_cap_elem_fixed",
+      "struct ieee80211_eht_cap_elem",
+      "struct ieee80211_eht_operation",
+      "struct ieee80211_eht_operation_info",
+      "enum ieee80211_he_highest_mcs_supported_subfield_enc",
+      "struct ieee80211_he_6ghz_oper",
+      "enum ieee80211_tx_power_intrpt_type",
+      "enum ieee80211_tx_power_category_6ghz",
+      "struct ieee80211_tx_pwr_env",
+      "struct ieee80211_bandwidth_indication",
+      "enum ieee80211_statuscode",
+      "enum ieee80211_reasoncode",
+      "enum ieee80211_eid",
+      "enum ieee80211_eid_ext",
+      "enum ieee80211_category",
+      "enum ieee80211_spectrum_mgmt_actioncode",
+      "enum ieee80211_ht_actioncode",
+      "enum ieee80211_vht_actioncode",
+      "enum ieee80211_self_protected_actioncode",
+      "enum ieee80211_mesh_actioncode",
+      "enum ieee80211_unprotected_wnm_actioncode",
+      "enum ieee80211_protected_eht_actioncode",
+      "enum ieee80211_key_len",
+      "enum ieee80211_s1g_actioncode",
+      "enum ieee80211_pub_actioncode",
+      "enum ieee80211_tdls_actioncode",
+      "enum ieee80211_mesh_sync_method",
+      "enum ieee80211_mesh_path_protocol",
+      "enum ieee80211_mesh_path_metric",
+      "enum ieee80211_root_mode_identifier",
+      "struct ieee80211_country_ie_triplet",
+      "enum ieee80211_timeout_interval_type",
+      "struct ieee80211_timeout_interval_ie",
+      "enum ieee80211_idle_options",
+      "struct ieee80211_bss_max_idle_period_ie",
+      "enum ieee80211_back_actioncode",
+      "enum ieee80211_back_parties",
+      "enum ieee80211_sa_query_action",
+      "struct ieee80211_bssid_index",
+      "struct ieee80211_multiple_bssid_configuration",
+      "enum ieee80211_tspec_status_code",
+      "struct ieee80211_tspec_ie",
+      "struct ieee80211_he_6ghz_capa",
+      "struct element",
+      "struct ieee80211_neighbor_ap_info",
+      "enum ieee80211_range_params_max_total_ltf",
+      "struct ieee80211_rnr_mld_params",
+      "struct ieee80211_tbtt_info_7_8_9",
+      "struct ieee80211_tbtt_info_ge_11",
+      "struct ieee80211_multi_link_elem",
+      "struct ieee80211_mle_basic_common_info",
+      "struct ieee80211_mle_preq_common_info",
+      "struct ieee80211_mle_tdls_common_info",
+      "enum ieee80211_mle_subelems",
+      "struct ieee80211_mle_per_sta_profile"
+    ]
+  },
+  {
+    "name": "writeback",
+    "header": "linux/writeback.h",
+    "types": [
+      "enum writeback_sync_modes",
+      "struct writeback_control",
+      "struct wb_domain"
+    ]
+  },
+  {
+    "name": "xdp",
+    "header": "net/xdp.h",
+    "types": [
+      "enum xdp_mem_type",
+      "struct xdp_mem_info",
+      "struct xdp_rxq_info",
+      "struct xdp_txq_info",
+      "enum xdp_buff_flags",
+      "struct xdp_buff",
+      "struct xdp_frame",
+      "struct xdp_frame_bulk",
+      "struct xdp_cpumap_stats",
+      "struct xdp_attachment_info",
+      "enum xdp_rx_metadata",
+      "enum xdp_rss_hash_type",
+      "struct xdp_metadata_ops"
+    ]
+  },
+  {
+    "name": "xdp_sock",
+    "header": "net/xdp_sock.h",
+    "types": [
+      "struct xdp_umem",
+      "struct xsk_map",
+      "struct xdp_sock",
+      "struct xsk_tx_metadata_ops"
+    ]
+  },
+  {
+    "name": "xtables",
+    "header": "linux/netfilter/x_tables.h",
+    "types": [
+      "struct xt_action_param",
+      "struct xt_mtchk_param",
+      "struct xt_mtdtor_param",
+      "struct xt_tgchk_param",
+      "struct xt_tgdtor_param",
+      "struct xt_match",
+      "struct xt_target",
+      "struct xt_table",
+      "struct xt_table_info",
+      "struct xt_percpu_counter_alloc_state",
+      "struct compat_xt_entry_match",
+      "struct compat_xt_entry_target",
+      "struct compat_xt_counters",
+      "struct compat_xt_counters_info",
+      "struct _compat_xt_align"
+    ]
+  }
+]

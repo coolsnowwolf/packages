@@ -1,13 +1,4 @@
-#include <linux/kconfig.h>
-
-#ifndef KBUILD_MODNAME
-#define KBUILD_MODNAME "shadow_btf_core"
-#endif
-#ifndef KBUILD_BASENAME
-#define KBUILD_BASENAME "shadow_btf_core"
-#endif
-
-#include <linux/types.h>
+#include "btf_probe.h"
 #include <linux/ptrace.h>
 #include <linux/sched.h>
 #include <linux/mm_types.h>
@@ -44,10 +35,6 @@
 #if IS_ENABLED(CONFIG_CGROUPS)
 #include <linux/cgroup.h>
 #endif
-
-#define BTF_KEEP(name, type) \
-	static type * __attribute__((used, section(".discard.btf_keep"))) \
-		__btf_keep_##name
 
 BTF_KEEP(pt_regs, struct pt_regs);
 BTF_KEEP(task_struct, struct task_struct);

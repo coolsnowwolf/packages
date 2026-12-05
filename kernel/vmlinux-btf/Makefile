@@ -11,7 +11,7 @@ include $(INCLUDE_DIR)/kernel.mk
 
 PKG_NAME:=vmlinux-btf
 PKG_VERSION:=$(LINUX_VERSION)
-PKG_RELEASE:=9
+PKG_RELEASE:=10
 
 include $(INCLUDE_DIR)/package.mk
 
@@ -36,6 +36,7 @@ define Package/vmlinux-btf/prerm
 [ -n "$${IPKG_INSTROOT}" ] || rm -f /usr/lib/debug/boot/vmlinux-$$(uname -r)
 endef
 
+BTF_PYTHON ?= python3
 BTF_CC ?= $(if $(TARGET_CC_NOCACHE),$(TARGET_CC_NOCACHE),$(TARGET_CROSS)gcc)
 BTF_PAHOLE ?= $(firstword \
 	$(wildcard $(STAGING_DIR_HOST)/bin/pahole /usr/bin/pahole /usr/local/bin/pahole) \
@@ -66,7 +67,7 @@ BTF_CFLAGS := \
 
 define Build/Prepare
 	mkdir -p $(PKG_BUILD_DIR)
-	$(CP) $(VMLINUX_BTF_DIR)/src/* $(PKG_BUILD_DIR)/
+	$(CP) $(VMLINUX_BTF_DIR)/src $(VMLINUX_BTF_DIR)/scripts $(PKG_BUILD_DIR)/
 endef
 
 define Build/Compile
@@ -79,18 +80,11 @@ define Build/Compile
 		exit 1; \
 	fi
 
-	$(BTF_CC) $(BTF_CFLAGS) -c $(PKG_BUILD_DIR)/shadow_btf_core.c -o $(PKG_BUILD_DIR)/shadow_btf_core.o
-	-$(BTF_CC) $(BTF_CFLAGS) -c $(PKG_BUILD_DIR)/shadow_btf_modules.c -o $(PKG_BUILD_DIR)/shadow_btf_modules.o 2>/dev/null
-	-$(BTF_CC) $(BTF_CFLAGS) -c $(PKG_BUILD_DIR)/shadow_btf_private.c -o $(PKG_BUILD_DIR)/shadow_btf_private.o 2>/dev/null
-	$(TARGET_CROSS)ld -r -o $(PKG_BUILD_DIR)/shadow_btf.o $(PKG_BUILD_DIR)/shadow_btf_*.o
-	if $(BTF_PAHOLE) --help 2>&1 | grep -q -- '--btf_encode_detached'; then \
-		$(BTF_PAHOLE) --btf_encode_detached=$(PKG_BUILD_DIR)/vmlinux-btf $(PKG_BUILD_DIR)/shadow_btf.o; \
-	else \
-		$(BTF_PAHOLE) -J $(PKG_BUILD_DIR)/shadow_btf.o && \
-		$(TARGET_CROSS)objcopy --dump-section .BTF=$(PKG_BUILD_DIR)/vmlinux-btf $(PKG_BUILD_DIR)/shadow_btf.o; \
-	fi
-	test -s $(PKG_BUILD_DIR)/vmlinux-btf
-	$(BTF_PAHOLE) -C sk_buff $(PKG_BUILD_DIR)/shadow_btf.o >/dev/null
+	$(BTF_PYTHON) $(PKG_BUILD_DIR)/scripts/build_btf.py \
+		--source-dir "$(PKG_BUILD_DIR)/src" --build-dir "$(PKG_BUILD_DIR)" \
+		--cc "$(BTF_CC)" --ld "$(TARGET_CROSS)ld" \
+		--objcopy "$(TARGET_CROSS)objcopy" --pahole "$(BTF_PAHOLE)" \
+		--cflags="$(BTF_CFLAGS)"
 endef
 
 define Package/vmlinux-btf/install
