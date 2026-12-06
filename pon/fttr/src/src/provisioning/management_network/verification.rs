@@ -127,9 +127,12 @@ pub(super) fn verify_firewall(
 
 pub(super) fn dhcp_range_matches(d: &Desired, interface: &str, text: &str) -> bool {
     let mask = u32::MAX << (32 - d.prefix);
-    let network = u32::from(d.address.parse::<Ipv4Addr>().unwrap()) & mask;
+    let address = u32::from(d.address.parse::<Ipv4Addr>().unwrap());
+    let network = address & mask;
     let start = Ipv4Addr::from(network + d.start).to_string();
-    let end = Ipv4Addr::from(network + d.start + d.limit - 1).to_string();
+    // QWRT's ipcalc.sh treats limit as an offset from the first address.
+    let end = (network + d.start + d.limit).min((network | !mask) - 1);
+    let end = Ipv4Addr::from(if end == address { end - 1 } else { end }).to_string();
     let mask = Ipv4Addr::from(mask).to_string();
     text.lines()
         .filter_map(|l| l.trim().strip_prefix("dhcp-range="))

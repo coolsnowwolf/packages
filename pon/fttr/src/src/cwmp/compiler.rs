@@ -39,8 +39,14 @@ pub fn compile_wlan(
         );
     }
     if let Some(value) = intent.broadcast {
+        // HL202-DU-C exposes separate controls for beacon and SSID advertisement.
+        let parameter = if contract.id == "hl202-cu" {
+            "SSIDAdvertisementEnabled"
+        } else {
+            "BeaconAdvertisementEnabled"
+        };
         add(
-            "BeaconAdvertisementEnabled",
+            parameter,
             if value { "1" } else { "0" }.into(),
             ParameterKind::Boolean,
             false,

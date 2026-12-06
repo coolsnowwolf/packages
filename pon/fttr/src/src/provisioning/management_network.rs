@@ -1702,13 +1702,13 @@ mod tests {
         assert!(dhcp_range_matches(
             &d,
             "fttr_tr069",
-            "dhcp-range=set:fttr_tr069,192.0.2.100,192.0.2.199,255.255.255.0,12h\n"
+            "dhcp-range=set:fttr_tr069,192.0.2.100,192.0.2.200,255.255.255.0,12h\n"
         ));
         for text in [
-            "dhcp-range=set:lan,192.0.2.100,192.0.2.199,255.255.255.0,12h",
-            "dhcp-range=set:fttr_tr069,192.0.2.100,192.0.2.200,255.255.255.0,12h",
-            "dhcp-range=set:fttr_tr069,192.0.2.100,192.0.2.199,255.255.0.0,12h",
-            "dhcp-range=set:fttr_tr069,192.0.2.100,192.0.2.199,255.255.255.0,1h",
+            "dhcp-range=set:lan,192.0.2.100,192.0.2.200,255.255.255.0,12h",
+            "dhcp-range=set:fttr_tr069,192.0.2.100,192.0.2.199,255.255.255.0,12h",
+            "dhcp-range=set:fttr_tr069,192.0.2.100,192.0.2.200,255.255.0.0,12h",
+            "dhcp-range=set:fttr_tr069,192.0.2.100,192.0.2.200,255.255.255.0,1h",
         ] {
             assert!(!dhcp_range_matches(&d, "fttr_tr069", text));
         }
