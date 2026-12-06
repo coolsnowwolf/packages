@@ -1,0 +1,38 @@
+{
+	"admin/fttr-setup": {
+		"title": "FTTR Networking",
+		"order": 57,
+		"action": {
+			"type": "firstchild"
+		},
+		"depends": {
+			"acl": [
+				"luci-app-fttr-setup"
+			]
+		}
+	},
+	"admin/fttr-setup/overview": {
+		"title": "Network Management",
+		"order": 10,
+		"action": {
+			"type": "view",
+			"path": "fttr-setup"
+		}
+	},
+	"admin/fttr-setup/routers": {
+		"title": "Sub-router Management",
+		"order": 20,
+		"action": {
+			"type": "view",
+			"path": "fttr-setup"
+		}
+	},
+	"admin/fttr-setup/fiber": {
+		"title": "Module Information",
+		"order": 30,
+		"action": {
+			"type": "view",
+			"path": "fttr-setup"
+		}
+	}
+}

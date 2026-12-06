@@ -1,0 +1,183 @@
+.fttr-simple {
+	--fttr-accent: #2563eb;
+	--fttr-outline: #7b96c34a;
+	--fttr-tint: #3878ff10;
+	max-width: 76rem;
+	margin-inline: auto;
+}
+.fttr-simple h2 { margin-bottom: .25rem; }
+.fttr-page-label, .fttr-note { opacity: .8; }
+.fttr-feedback:empty { display: none; }
+.fttr-feedback { margin-block: .75rem; }
+.fttr-pane { display: grid; gap: 1rem; }
+.fttr-card, .fttr-summary {
+	border: 1px solid var(--fttr-outline);
+	border-radius: .85rem;
+	padding: 1.15rem;
+}
+.fttr-card h3 {
+	margin: 0 0 1rem;
+	padding-inline-start: .65rem;
+	border-inline-start: .23rem solid var(--fttr-accent);
+	font-size: 1.1rem;
+}
+.fttr-card-header {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: .5rem 1rem;
+	margin-bottom: 1rem;
+}
+.fttr-card-header h3 { margin: 0; }
+.fttr-card-header button { margin-inline-start: auto; }
+.fttr-summary, .fttr-points {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+	gap: 1rem 1.25rem;
+}
+.fttr-summary { background: var(--fttr-tint); }
+.fttr-summary > div, .fttr-point { display: grid; gap: .3rem; }
+.fttr-summary > div:first-child strong { font-size: 1.16rem; }
+.fttr-point span { opacity: .8; }
+.fttr-diagram {
+	background: var(--fttr-tint);
+	border-radius: .65rem;
+	padding: 1.2rem;
+	text-align: center;
+}
+.fttr-controller, .fttr-branch {
+	display: grid;
+	justify-items: center;
+	gap: .35rem;
+}
+.fttr-router-icon {
+	position: relative;
+	display: block;
+	height: 1.65rem;
+	width: 4.6rem;
+	margin-block: .15rem .25rem;
+	border: 1px solid #9aa8bd;
+	border-radius: .65rem;
+	background: linear-gradient(170deg, #f8fbff 20%, #b8c5d7 100%);
+	box-shadow: 0 .19rem .25rem #152c5029;
+}
+.fttr-router-icon::after {
+	content: '';
+	position: absolute;
+	bottom: .32rem;
+	left: 50%;
+	transform: translateX(-50%);
+	width: .7rem;
+	height: .14rem;
+	border-radius: .12rem;
+	background: var(--fttr-accent);
+}
+.fttr-controller .fttr-router-icon {
+	width: 7.2rem;
+	height: 2.5rem;
+	border-radius: .8rem;
+}
+.fttr-controller .fttr-router-icon::after {
+	bottom: .48rem;
+	width: 1rem;
+}
+.fttr-fiber-label { margin: .75rem 0 0; font-size: .9rem; }
+.fttr-branches { display: flex; flex-wrap: wrap; justify-content: center; gap: .5rem 1rem; }
+.fttr-branch { min-width: 8rem; }
+.fttr-branch::before {
+	content: '';
+	width: 2px;
+	height: 1.15rem;
+	background: var(--fttr-accent);
+}
+.fttr-scroll { overflow-x: auto; }
+.fttr-scroll .table { min-width: 40rem; }
+.fttr-scroll .table-titles { background: var(--fttr-tint); }
+.fttr-serial { display: block; opacity: .7; overflow-wrap: anywhere; }
+.fttr-online::before, .fttr-offline::before {
+	content: '';
+	display: inline-block;
+	width: .48rem;
+	height: .48rem;
+	margin-inline-end: .35rem;
+	border-radius: 50%;
+	background: #169d5a;
+}
+.fttr-offline::before { background: #8c95a4; }
+.fttr-optics-row { border-top: 1px solid var(--fttr-outline); margin-top: 1rem; padding-top: 1rem; }
+.fttr-note { margin-top: 1rem; }
+.fttr-card a.btn { margin-top: 1rem; }
+.fttr-simple .fttr-device-name {
+	padding: 0;
+	border: 0;
+	background: none;
+	color: inherit;
+	font: inherit;
+	text-decoration: underline;
+	text-underline-offset: .2em;
+	overflow-wrap: anywhere;
+	cursor: pointer;
+}
+.fttr-port-grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(6rem, 7rem));
+	justify-content: center;
+	gap: .55rem;
+	max-width: 60rem;
+	margin-inline: auto;
+}
+.fttr-port {
+	display: grid;
+	grid-template-rows: auto 1fr auto auto;
+	box-shadow: 0 1px 4px #17203130;
+	background: #80808008;
+	text-align: center;
+}
+.fttr-port-title {
+	padding: .3rem;
+	background: #80808020;
+}
+.fttr-port-link {
+	display: grid;
+	justify-items: center;
+	gap: .25rem;
+	padding: .3rem .2rem;
+}
+.fttr-port-link img {
+	width: 2.2rem;
+	height: 2.2rem;
+}
+.fttr-port-indicator {
+	height: .25rem;
+	margin: .2rem .25rem;
+	background: #8080801a;
+}
+.fttr-port-up .fttr-port-indicator { background: #25c675; }
+.fttr-port:not(.fttr-port-up) { opacity: .72; }
+.fttr-port-counters {
+	padding: .3rem;
+	font-size: .85rem;
+	line-height: 1.4;
+	font-variant-numeric: tabular-nums;
+}
+.fttr-sync-actions {
+	display: flex;
+	justify-content: flex-end;
+	gap: .75rem;
+}
+.fttr-simple .fttr-dhcp-form {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+}
+.fttr-simple .fttr-dhcp-form .fttr-setting {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+	align-items: center;
+	gap: .8rem;
+	padding: .75rem 0;
+	border-bottom: 1px solid var(--fttr-outline);
+}
+.fttr-setting input[type="checkbox"] { justify-self: start; }
+.fttr-setting input:not([type="checkbox"]), .fttr-setting select { width: 100%; }
+.fttr-dhcp-form > .right { margin-top: 1rem; }

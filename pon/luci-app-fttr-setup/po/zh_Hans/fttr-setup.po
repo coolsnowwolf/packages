@@ -1,0 +1,261 @@
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+
+msgid "FTTR Setup"
+msgstr "FTTR 设置"
+
+msgid "FTTR Networking"
+msgstr "FTTR 组网"
+
+msgid "Network Management"
+msgstr "组网管理"
+
+msgid "Sub-router Management"
+msgstr "子路由管理"
+
+msgid "Module Information"
+msgstr "模块信息"
+
+msgid "The FTTR service is unavailable."
+msgstr "FTTR 服务当前不可用。"
+
+msgid "The sub-router is offline."
+msgstr "子路由当前离线。"
+
+msgid "Configure this sub-router in the advanced FTTR interface first."
+msgstr "请先在 FTTR 高级界面配置这台子路由。"
+
+msgid "The main router has no enabled LAN access point."
+msgstr "主路由没有已启用的 LAN 无线接入点。"
+
+msgid "The main router uses a Wi-Fi security mode unsupported by FTTR."
+msgstr "主路由使用的 Wi-Fi 加密方式超出 FTTR 支持范围。"
+
+msgid "Select a Wi-Fi template in the advanced FTTR interface first."
+msgstr "请先在 FTTR 高级界面选择 Wi-Fi 模板。"
+
+msgid "The FTTR template must have exactly one Wi-Fi entry per frequency band."
+msgstr "FTTR 模板每个频段须指定一项 Wi-Fi 配置。"
+
+msgid "Apply or discard pending FTTR configuration changes first."
+msgstr "请先应用或撤销待保存的 FTTR 配置。"
+
+msgid "The FTTR service rejected the proposed Wi-Fi configuration."
+msgstr "FTTR 服务未能通过这组 Wi-Fi 配置的校验。"
+
+msgid "Could not save the FTTR configuration."
+msgstr "FTTR 配置保存失败。"
+
+msgid "Wi-Fi settings were saved. The FTTR service could not reload them yet."
+msgstr "Wi-Fi 配置已保存，FTTR 服务暂时无法重新加载。"
+
+msgid "Wi-Fi settings were saved. The FTTR service could not start synchronization."
+msgstr "Wi-Fi 配置已保存，FTTR 服务暂时无法开始同步。"
+
+msgid "Sync successful √"
+msgstr "同步成功√"
+
+msgid "Waiting for verification"
+msgstr "等待校验"
+
+msgid "Waiting for management connection"
+msgstr "等待管理连接"
+
+msgid "Synchronizing..."
+msgstr "正在同步..."
+
+msgid "Settings differ"
+msgstr "配置有差异"
+
+msgid "Needs attention"
+msgstr "同步需检查"
+
+msgid "Online"
+msgstr "在线"
+
+msgid "Offline"
+msgstr "离线"
+
+msgid "Network Topology"
+msgstr "组网拓扑"
+
+msgid "FTTR Main Router"
+msgstr "FTTR 主路由"
+
+msgid "Direct fiber connection"
+msgstr "光纤直连"
+
+msgid "Sub-router"
+msgstr "子路由"
+
+msgid "No sub-router detected."
+msgstr "暂未检测到子路由。"
+
+msgid "Open"
+msgstr "开放"
+
+msgid "Wi-Fi from Main Router"
+msgstr "主路由 Wi-Fi"
+
+msgid "Sync copies the SSID, security and password of the first enabled LAN access point on each band."
+msgstr "每个频段默认使用主路由第一个启用的 LAN 无线接入点，同步网络名称、加密方式和密码。"
+
+msgid "Status"
+msgstr "状态"
+
+msgid "Optical RX"
+msgstr "接收光功率"
+
+msgid "IP Address"
+msgstr "IP 地址"
+
+msgid "Wi-Fi Sync"
+msgstr "无线同步"
+
+msgid "Action"
+msgstr "操作"
+
+msgid "Waiting to sync"
+msgstr "等待同步"
+
+msgid "Not configured"
+msgstr "待设置"
+
+msgid "Push Configuration"
+msgstr "下发配置"
+
+msgid "Sync All Sub-routers"
+msgstr "一键同步所有子路由"
+
+msgid "Copy the main router Wi-Fi settings to all %d online sub-routers? Connected Wi-Fi clients may need to reconnect."
+msgstr "将主路由的 Wi-Fi 设置同步到全部 %d 台在线子路由？已连接的设备可能需要重新连接。"
+
+msgid "Sub-router List"
+msgstr "子路由列表"
+
+msgid "FTTR connected"
+msgstr "FTTR 已连接"
+
+msgid "Waiting for sub-router"
+msgstr "等待子路由"
+
+msgid "%d of %d sub-routers online"
+msgstr "%d 台子路由在线，共 %d 台"
+
+msgid "Optical Port"
+msgstr "光口状态"
+
+msgid "Connected"
+msgstr "已连接"
+
+msgid "Disconnected"
+msgstr "未连接"
+
+msgid "Connection"
+msgstr "连接方式"
+
+msgid "Direct fiber"
+msgstr "光纤直连"
+
+msgid "Uptime"
+msgstr "运行时长"
+
+msgid "Optical Module"
+msgstr "光模块"
+
+msgid "Optical TX"
+msgstr "发送光功率"
+
+msgid "Temperature"
+msgstr "温度"
+
+msgid "Interface"
+msgstr "接口"
+
+msgid "Copy the main router Wi-Fi settings to %s? Connected Wi-Fi clients may need to reconnect."
+msgstr "将主路由的 Wi-Fi 设置同步到 %s？已连接的设备可能需要重新连接。"
+
+msgid "Cancel"
+msgstr "取消"
+
+msgid "FTTR Device Name"
+msgstr "设备名称"
+
+msgid "Set name"
+msgstr "设置名称"
+
+msgid "Edit Device Name"
+msgstr "编辑设备名称"
+
+msgid "Close"
+msgstr "关闭"
+
+msgid "Leave blank to use the original name."
+msgstr "留空可恢复原名称。"
+
+msgid "Could not save the device name."
+msgstr "设备名称保存失败。"
+
+msgid "Enter a device name of up to 32 characters."
+msgstr "设备名称最多 32 个字符。"
+
+msgid "Changes are saved automatically."
+msgstr "修改后会自动保存。"
+
+msgid "Saving device name…"
+msgstr "正在保存设备名称…"
+
+msgid "Device name saved."
+msgstr "设备名称已保存。"
+
+msgid "Loading FTTR status…"
+msgstr "正在读取 FTTR 状态…"
+
+msgid "Refresh failed. Showing the last known FTTR status."
+msgstr "状态刷新失败，正在显示上次读取的 FTTR 状态。"
+
+msgid "FTTR Downstream Ports"
+msgstr "FTTR 下联接口"
+
+msgid "No downstream interfaces detected."
+msgstr "未检测到下联接口。"
+
+msgid "Transmitted bytes"
+msgstr "发送字节数"
+
+msgid "Received bytes"
+msgstr "接收字节数"
+
+msgid "Sub-module Service Settings"
+msgstr "子模块服务设置"
+
+msgid "Enable management DHCP"
+msgstr "启用管理 DHCP"
+
+msgid "DHCP start offset"
+msgstr "DHCP 起始偏移"
+
+msgid "DHCP address limit"
+msgstr "DHCP 地址数量"
+
+msgid "DHCP lease time"
+msgstr "DHCP 租期"
+
+msgid "Enable provisioning"
+msgstr "启用配置下发"
+
+msgid "Bridge unsupported ONUs"
+msgstr "允许将不支持的 ONU 作为桥接"
+
+msgid "Synchronization mode"
+msgstr "同步模式"
+
+msgid "Could not apply FTTR settings."
+msgstr "无法应用 FTTR 设置。"
+
+msgid "Settings saved. Applying management DHCP…"
+msgstr "设置已保存，正在应用管理 DHCP…"
+
+msgid "Settings saved."
+msgstr "设置已保存。"

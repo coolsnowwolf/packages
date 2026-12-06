@@ -1,0 +1,341 @@
+'use strict';
+
+import { cursor } from 'uci';
+import { connect } from 'ubus';
+import { glob, readfile } from 'fs';
+
+const bands = [ '2g', '5g' ];
+const security = {
+	none: 'none',
+	psk2: 'wpa2-psk',
+	'psk-mixed': 'wpa-psk/wpa2-psk',
+	psk1psk2: 'wpa-psk/wpa2-psk',
+	sae: 'wpa3-sae',
+	'sae-mixed': 'wpa2-psk/wpa3-sae',
+	psk2sae: 'wpa2-psk/wpa3-sae'
+};
+
+function wireless(uci) {
+	let profiles = {};
+	uci.foreach('wireless', 'wifi-iface', (ap) => {
+		let radio = uci.get_all('wireless', ap.device);
+		if (!radio || radio.disabled == '1' || ap.disabled == '1' ||
+		    ap.mode != 'ap' || !ap.ssid ||
+		    index(type(ap.network) == 'array' ? ap.network : split(ap.network ?? '', /\s+/), 'lan') < 0)
+			return;
+
+		let band = radio.band;
+		if (!band && radio.hwmode)
+			band = match(radio.hwmode, /a$/) ? '5g' :
+				(match(radio.hwmode, /[bg]$/) ? '2g' : null);
+		if (index(bands, band) < 0 || profiles[band])
+			return;
+
+		let encryption = ap.encryption ?? 'none';
+		let mode = security[split(encryption, '+')[0]];
+		let key = ap.key;
+		profiles[band] = {
+			ssid: ap.ssid, encryption, band, mode, key,
+			supported: !!mode && (mode == 'none' ||
+				(length(key ?? '') >= 8 && length(key) <= 63)),
+		};
+	});
+	return profiles;
+}
+
+function read_status() {
+	const bus = connect();
+	const topology = bus?.call('fttr', 'get_topology', {});
+	bus?.disconnect();
+	const uci = cursor();
+	let profiles = wireless(uci);
+	for (let band in profiles) {
+		delete profiles[band].key;
+		delete profiles[band].mode;
+	}
+	if (!topology)
+		return { profiles, error: 'service_unavailable' };
+
+	const leasefile = uci.get_first('dhcp', 'dnsmasq', 'leasefile') ?? '/tmp/dhcp.leases';
+	const leases = map(split(readfile(leasefile) ?? '', '\n'), (line) => split(trim(line), /\s+/));
+	const lan = uci.get('network', 'lan', 'device') ?? 'br-lan';
+	const arp = map(split(readfile('/proc/net/arp') ?? '', '\n'), (line) => split(trim(line), /\s+/));
+	return {
+		profiles,
+		dhcp: {
+			enabled: uci.get('fttr', 'management', 'dhcp_enabled') != '0',
+			start: uci.get('fttr', 'management', 'dhcp_start') ?? '100',
+			limit: uci.get('fttr', 'management', 'dhcp_limit') ?? '100',
+			lease: uci.get('fttr', 'management', 'dhcp_leasetime') ?? '12h',
+			provisioning: uci.get('fttr', 'provisioning', 'enabled') != '0',
+			bridge: uci.get('fttr', 'provisioning', 'allow_unsupported_as_bridge') == '1',
+			mode: uci.get('fttr', 'provisioning', 'mode') ?? 'auto'
+		},
+		ports: map(sort(filter(glob('/sys/class/net/fttr*') ?? [],
+			(path) => match(path, /\/fttr[1-9][0-9]*$/)),
+			(a, b) => int(substr(a, 19)) - int(substr(b, 19))), (path) => {
+			const carrier = trim(readfile(path + '/carrier') ?? '');
+			const link = carrier == '1' ? true :
+				carrier == '0' || trim(readfile(path + '/operstate') ?? '') == 'down' ? false : null;
+			const tx = link ? readfile(path + '/statistics/tx_bytes') : null;
+			const rx = link ? readfile(path + '/statistics/rx_bytes') : null;
+			return {
+				name: substr(path, 15), carrier: link,
+				tx: tx == null ? null : int(tx),
+				rx: rx == null ? null : int(rx)
+			};
+		}),
+		controller: map(filter(topology.nodes ?? [], (n) => n.detail?.kind == 'controller'), (n) => ({
+			model: n.detail.model, uptime: n.detail.uptime_seconds,
+			optical: n.detail.optical
+		}))[0],
+		routers: map(filter(topology.nodes ?? [], (n) => n.detail?.kind == 'onu'), (n) => {
+			const link = filter(topology.links ?? [], (l) => l.target == n.id && l.relation == 'pon_logical')[0];
+			const detail = n.detail;
+			let ip = detail.extensions?.hl202?.ip;
+			if (!ip && detail.model == 'HL202-DU-C' && detail.serial_number &&
+			    detail.registration == 'o5_operation') {
+				// The factory LAN DHCP hostname carries the MAC; its last four
+				// octets are also the ONU serial suffix.
+				const suffix = uc(substr(detail.serial_number, -8));
+				const matching = filter(leases, (lease) => {
+					const mac = uc(replace(lease[1] ?? '', /:/g, ''));
+					return length(lease) >= 4 && (int(lease[0]) == 0 || int(lease[0]) > time()) &&
+						match(mac, /^[0-9A-F]{12}$/) && substr(mac, -8) == suffix &&
+						(uc(lease[3]) == 'FTTRSUB_' + mac || lease[3] == detail.model);
+				});
+				if (length(matching) == 1) {
+					const lease = matching[0];
+					const peers = filter(arp, (entry) => entry[5] == lan && entry[2] == '0x2' &&
+						lc(entry[3]) == lc(lease[1]));
+					ip = length(peers) == 1 ? peers[0][0] : lease[2];
+				}
+			}
+			return {
+				name: n.label, model: detail.model, serial: detail.serial_number,
+				alias: detail.serial_number ?
+					uci.get('fttr_setup', 'onu_' + lc(detail.serial_number), 'name') : null,
+				sync: detail.wifi_sync,
+				operation: detail.provisioning?.operation_id,
+				phase: detail.provisioning?.state,
+				ssids: map(detail.ssids ?? [], (item) => ({
+					state: item.state, current: item.current_revision, reason: item.reason
+				})),
+				online: detail.registration == 'o5_operation', port: link?.data_interface,
+				rx: link?.onu_rx_power_dbm, tx: link?.onu_tx_power_dbm,
+				ip, uptime: detail.uptime_seconds
+			};
+		})
+	};
+}
+
+function rename(request) {
+	const serial = uc(request.args.serial ?? '');
+	const name = trim(request.args.name ?? '');
+	if (!match(serial, /^[A-Z0-9]{12}$/) || length(name) > 96 ||
+	    match(name, /[[:cntrl:]]/))
+		return { error: 'invalid_name' };
+
+	const bus = connect();
+	const topology = bus?.call('fttr', 'get_topology', {});
+	bus?.disconnect();
+	if (!filter(topology?.nodes ?? [], (n) => n.detail?.kind == 'onu' &&
+	    uc(n.detail.serial_number ?? '') == serial)[0])
+		return { error: 'invalid_device' };
+
+	const uci = cursor();
+	const section = 'onu_' + lc(serial);
+	const exists = uci.get('fttr_setup', section);
+	if (name) {
+		if ((!exists && !uci.set('fttr_setup', section, 'router')) ||
+		    !uci.set('fttr_setup', section, 'name', name))
+			return { error: 'save_failed' };
+	} else if (exists && !uci.delete('fttr_setup', section)) {
+		return { error: 'save_failed' };
+	}
+	return uci.commit('fttr_setup') ? { saved: true } : { error: 'save_failed' };
+}
+
+function apply_device(uci, bus, serial) {
+	const topology = bus.call('fttr', 'get_topology', {});
+	const node = filter(topology?.nodes ?? [], (n) => n.detail?.kind == 'onu' &&
+		uc(n.detail.serial_number ?? '') == serial && n.detail.registration == 'o5_operation')[0];
+	if (!node)
+		return { error: 'device_offline' };
+
+	let device;
+	uci.foreach('fttr', 'device', (section) => {
+		if (uc(section.optical_sn ?? '') == serial)
+			device = section;
+	});
+	const group = device ? device.group : 'home_group';
+	const template = uci.get('fttr', group ?? '', 'template');
+	if (!template || uci.get('fttr', template) != 'template')
+		return { error: 'missing_template' };
+
+	const profiles = wireless(uci);
+	if (!length(profiles))
+		return { error: 'no_wifi' };
+	let updates = {};
+	for (let band in profiles) {
+		const profile = profiles[band];
+		if (!profile.supported)
+			return { error: 'unsupported_security', band };
+		let sections = [];
+		uci.foreach('fttr', 'wifi', (section) => {
+			if (section.template == template && section.radio == band)
+				push(sections, section);
+		});
+		if (length(sections) != 1)
+			return { error: 'ambiguous_template', band };
+		updates[band] = sections[0]['.name'];
+	}
+
+	let id = device?.['.name'];
+	if (!id) {
+		if (node.detail.model != 'HL202-DU-C')
+			return { error: 'unsupported_device' };
+		id = 'onu_' + lc(serial);
+		const options = {
+			optical_sn: serial, group,
+			omci_adapter: 'hl202', bootstrap_adapter: 'hl202-mqtt-acs',
+			provisioning_adapter: 'hl202-cu'
+		};
+		if (uci.get('fttr', id) || !uci.set('fttr', id, 'device'))
+			return { error: 'save_failed' };
+		for (let option in options)
+			if (!uci.set('fttr', id, option, options[option]))
+				return { error: 'save_failed' };
+	}
+
+	for (let band in updates) {
+		const profile = profiles[band];
+		const section = updates[band];
+		const options = {
+			ssid: profile.ssid, security: profile.mode
+		};
+		for (let option in options)
+			if (!uci.set('fttr', section, option, options[option]))
+				return { error: 'save_failed' };
+		if (profile.mode == 'none')
+			uci.delete('fttr', section, 'key');
+		else if (!uci.set('fttr', section, 'key', profile.key))
+			return { error: 'save_failed' };
+	}
+
+	if (!uci.save('fttr'))
+		return { error: 'save_failed' };
+	let valid = false;
+	try {
+		valid = bus.call('fttr', 'config_check', {})?.valid == true;
+	} catch (error) {
+		valid = false;
+	}
+	if (!valid || !uci.commit('fttr')) {
+		uci.revert('fttr');
+		return { error: valid ? 'save_failed' : 'invalid_config' };
+	}
+	const reload = bus.call('fttr', 'config_reload', {});
+	if (!reload || reload.error || reload.config_load?.state == 'waiting')
+		return { error: 'reload_failed', saved: true };
+	const request = { action: 'apply', target: id, management: true };
+	let result = bus.call('fttr', 'sync', request);
+	if (result?.error == 'device already has an active operation') {
+		const sync = bus.call('fttr', 'get_sync', {});
+		const current = filter(sync?.devices ?? [], (d) => d.device == id)[0]?.provisioning;
+		if (current?.operation_id && current.state != 'completed' && current.state != 'interrupted')
+			return { started: true, operation: current.operation_id };
+		result = bus.call('fttr', 'sync', request);
+	}
+	if (!length(result?.operation_ids ?? []) || result.error)
+		return { error: 'sync_failed', detail: result?.error, saved: true };
+	return { started: true, operation: result.operation_ids[0] };
+}
+
+function apply(request) {
+	const serial = uc(request.args.serial ?? '');
+	if (!match(serial, /^[A-Z0-9]{12}$/))
+		return { error: 'invalid_device' };
+
+	const uci = cursor();
+	if (length(uci.changes()?.fttr ?? {}))
+		return { error: 'pending_config' };
+
+	const bus = connect();
+	if (!bus)
+		return { error: 'service_unavailable' };
+	let result;
+	try {
+		result = apply_device(uci, bus, serial);
+	} catch (error) {
+		result = { error: 'sync_failed' };
+	}
+	bus.disconnect();
+	return result;
+}
+
+function save_dhcp(request) {
+	const args = request.args;
+	if (!match(args.start ?? '', /^[0-9]{1,10}$/) || int(args.start) < 1 ||
+	    !match(args.limit ?? '', /^[0-9]{1,10}$/) || int(args.limit) < 1 ||
+	    !match(args.lease ?? '', /^[0-9]+[smhd]?$/) ||
+	    (args.mode != 'auto' && args.mode != 'manual'))
+		return { error: 'invalid_config' };
+
+	const uci = cursor();
+	if (length(uci.changes()?.fttr ?? {}))
+		return { error: 'pending_config' };
+	const management = {
+		dhcp_enabled: args.enabled ? '1' : '0',
+		dhcp_start: args.start, dhcp_limit: args.limit, dhcp_leasetime: args.lease
+	};
+	const provisioning = {
+		enabled: args.provisioning ? '1' : '0',
+		allow_unsupported_as_bridge: args.bridge ? '1' : '0', mode: args.mode
+	};
+	let changed = false;
+	for (let field in management) {
+		if (uci.get('fttr', 'management', field) != management[field])
+			changed = true;
+		if (!uci.set('fttr', 'management', field, management[field]))
+			return { error: 'save_failed' };
+	}
+	for (let field in provisioning)
+		if (!uci.set('fttr', 'provisioning', field, provisioning[field]))
+			return { error: 'save_failed' };
+
+	const bus = connect();
+	if (!bus)
+		return { error: 'service_unavailable' };
+	if (!uci.save('fttr')) {
+		bus.disconnect();
+		return { error: 'save_failed' };
+	}
+	const checked = bus.call('fttr', 'config_check', {});
+	if (!checked?.valid || !uci.commit('fttr')) {
+		uci.revert('fttr');
+		bus.disconnect();
+		return { error: checked?.valid ? 'save_failed' : 'invalid_config' };
+	}
+	const reload = bus.call('fttr', 'config_reload', {});
+	const result = changed && !reload?.error ?
+		bus.call('fttr', 'sync', { action: 'management_apply', target: 'all' }) : null;
+	bus.disconnect();
+	if (!reload || reload.error || reload.config_load?.state == 'waiting')
+		return { error: 'reload_failed' };
+	if (changed && !result?.started)
+		return { error: 'sync_failed' };
+	return { saved: true, applying: changed };
+}
+
+return {
+	'fttr-setup': {
+		status: { call: read_status },
+		apply: { args: { serial: 'string' }, call: apply },
+		save_dhcp: {
+			args: { enabled: false, start: '', limit: '', lease: '', provisioning: false, bridge: false, mode: '' },
+			call: save_dhcp
+		},
+		rename: { args: { serial: 'string', name: 'string' }, call: rename }
+	}
+};

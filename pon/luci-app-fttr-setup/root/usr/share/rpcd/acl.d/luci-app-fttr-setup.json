@@ -1,0 +1,11 @@
+{
+	"luci-app-fttr-setup": {
+		"description": "View FTTR and synchronize main router Wi-Fi",
+		"read": {
+			"ubus": { "fttr-setup": [ "status" ] }
+		},
+		"write": {
+			"ubus": { "fttr-setup": [ "apply", "rename", "save_dhcp" ] }
+		}
+	}
+}
