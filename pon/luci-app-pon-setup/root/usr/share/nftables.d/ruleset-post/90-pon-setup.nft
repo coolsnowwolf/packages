@@ -1,0 +1,15 @@
+table bridge pon_setup
+flush table bridge pon_setup
+
+table bridge pon_setup {
+	chain iptv {
+		iifname "pons-iptv-mc" oifname != "pons-iptv-up" ether type ip ip daddr 224.0.0.0/4 counter accept
+		iifname "pons-iptv-mc" counter drop
+		oifname "pons-iptv-mc" counter drop
+	}
+
+	chain forward {
+		type filter hook forward priority filter; policy accept;
+		meta ibrname "br-pons-iptv" jump iptv
+	}
+}

@@ -1,0 +1,11 @@
+{
+	"admin/network/pon-setup": {
+		"title": "PON Setup Wizard",
+		"order": 84,
+		"action": { "type": "view", "path": "pon-setup" },
+		"depends": {
+			"acl": [ "luci-app-pon-setup" ],
+			"uci": { "pon": true }
+		}
+	}
+}

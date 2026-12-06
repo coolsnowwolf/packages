@@ -161,7 +161,7 @@ return view.extend({
 		o.value('epon-10g-10g', _('10G-EPON 10G/10G'));
 		var renderLineMode = o.renderWidget;
 		o.renderWidget = function(sectionId, optionIndex, cfgvalue) {
-			if (!gponSupported[sectionId])
+			if (!gponSupported[sectionId] && cfgvalue !== 'gpon')
 				return renderLineMode.call(this, sectionId, optionIndex, cfgvalue);
 
 			this.value('gpon', _('GPON'));
@@ -192,7 +192,10 @@ return view.extend({
 		o.validate = function(sectionId, value) {
 			var mode = lineMode.formvalue(sectionId);
 
-			return validatePrintableAscii(value, 1, mode === 'gpon' ? 10 : 36);
+			if (/^(?:hex:)?[0-9a-fA-F]{72}$/.test(value))
+				return true;
+
+			return validatePrintableAscii((value || '').replace(/^text:/, ''), 1, mode === 'gpon' ? 10 : 36);
 		};
 		o.description = Object.values(gponSupported).some(Boolean)
 			? _('GPON uses a PLOAM password of up to 10 bytes. XG-PON and XGS-PON use a Registration-ID of up to 36 bytes. An empty value is sent as zeros.')

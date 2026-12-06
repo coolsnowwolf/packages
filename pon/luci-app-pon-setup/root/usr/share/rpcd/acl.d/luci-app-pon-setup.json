@@ -1,0 +1,13 @@
+{
+	"luci-app-pon-setup": {
+		"description": "Configure PON registration, WAN and IPTV",
+		"read": {
+			"file": { "/usr/libexec/pon-setup-modes": [ "exec" ] },
+			"ubus": { "file": [ "exec" ] },
+			"uci": [ "pon", "network", "firewall", "iptv" ]
+		},
+		"write": {
+			"uci": [ "pon", "network", "firewall" ]
+		}
+	}
+}

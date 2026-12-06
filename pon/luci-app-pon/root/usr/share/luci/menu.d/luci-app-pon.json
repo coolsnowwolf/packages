@@ -1,6 +1,6 @@
 {
 	"admin/network/pon": {
-		"title": "PON",
+		"title": "PON Advanced Settings",
 		"order": 85,
 		"action": {
 			"type": "firstchild"

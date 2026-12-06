@@ -1,0 +1,25 @@
+#!/bin/sh
+# SPDX-License-Identifier: Apache-2.0
+
+pon_default_mode() {
+	local device="$1" mode arg
+
+	mode="$(tr -d '\000' 2>/dev/null <"/sys/class/net/$device/xpon/of_node/airoha,default-line-mode")"
+	for arg in $(cat /proc/cmdline); do
+		case "$arg" in xpon.mode=*) mode="${arg#*=}" ;; esac
+	done
+	printf '%s\n' "${mode:-xgpon}"
+}
+
+[ "${0##*/}" = "pon-setup-modes" ] || return 0
+
+case "$1" in ''|*[!a-zA-Z0-9_.-]*|.|..) exit 1 ;; esac
+default="$(pon_default_mode "$1")"
+[ -d "/sys/class/net/$1/xpon" ] || exit 1
+printf '%s\n' "$default"
+# The GPON MAC is an optional named resource. Older status replies lack
+# the GPON capability attribute even when the resource is present.
+if [ "$default" = gpon ] ||
+   tr '\000' '\n' 2>/dev/null <"/sys/class/net/$1/xpon/of_node/reg-names" | grep -qx gpon; then
+	printf '%s\n' gpon
+fi

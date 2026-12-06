@@ -1,0 +1,204 @@
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+
+msgid "%d of %d · %s"
+msgstr "第 %d 步，共 %d 步 · %s"
+
+msgid "An IPTV VLAN is already in use by another network device."
+msgstr "所填 IPTV VLAN 已由其他网络设备使用。"
+
+msgid "Apply or revert the existing LuCI changes first, then reopen this wizard."
+msgstr "请先应用或撤销 LuCI 中已有的待应用修改，然后重新打开向导。"
+
+msgid "Applying these settings may briefly interrupt the Internet connection."
+msgstr "应用设置时，上网连接可能短暂中断。"
+
+msgid "Automatic (board default)"
+msgstr "自动（板卡默认）"
+
+msgid "Automatic uses this board’s driver default (%s)."
+msgstr "自动使用当前板卡的驱动默认制式（%s）。"
+
+msgid "Back"
+msgstr "上一步"
+
+msgid "Carries set-top box signaling, including IGMP joins."
+msgstr "承载机顶盒业务请求，包括 IGMP 加入请求。"
+
+msgid "Connect the set-top box directly. This port will be removed from the LAN."
+msgstr "此网口将从普通 LAN 移出，用于直连机顶盒。"
+
+msgid "Connection type"
+msgstr "上网方式"
+
+msgid "Dedicated IPTV port"
+msgstr "IPTV 专用网口"
+
+msgid "Disabled"
+msgstr "关闭"
+
+msgid "Enter a valid PON serial number."
+msgstr "请检查 PON 序列号格式。"
+
+msgid "Enter the PPPoE username."
+msgstr "请填写宽带账号。"
+
+msgid "IPTV"
+msgstr "IPTV"
+
+msgid "IPTV VLAN IDs must be between 1 and 4094."
+msgstr "IPTV VLAN 必须为 1 到 4094。"
+
+msgid "IPTV VLAN on the LAN cable"
+msgstr "网线上的 IPTV VLAN"
+
+msgid "IPTV mode"
+msgstr "IPTV 接线方式"
+
+msgid "IPTV multicast VLAN"
+msgstr "IPTV 组播 VLAN"
+
+msgid "IPTV upstream VLAN"
+msgstr "IPTV 上联 VLAN"
+
+msgid "IPoE (DHCP)"
+msgstr "IPoE（自动获取 IP）"
+
+msgid "Internet"
+msgstr "上网设置"
+
+msgid "Internet VLAN"
+msgstr "上网 VLAN"
+
+msgid "Internet VLAN must be between 1 and 4094."
+msgstr "上网 VLAN 必须为 1 到 4094。"
+
+msgid "Internet and IPTV must use different PON VLANs."
+msgstr "上网与 IPTV 必须使用不同的 PON VLAN。"
+
+msgid "Internet and IPTV on one cable"
+msgstr "上网与 IPTV 单线复用"
+
+msgid "Keep current IPTV configuration"
+msgstr "保留当前 IPTV 配置"
+
+msgid "LAN port"
+msgstr "LAN 网口"
+
+msgid "LOID password"
+msgstr "LOID 密码"
+
+msgid "Leave blank for an untagged connection."
+msgstr "不需要 VLAN 标签时留空。"
+
+msgid "Leave blank if multicast uses the upstream VLAN."
+msgstr "与上联 VLAN 相同时留空。"
+
+msgid "Leave blank to reuse the IPTV upstream VLAN ID."
+msgstr "留空时沿用 IPTV 上联 VLAN 编号。"
+
+msgid "Leave blank to use the board default."
+msgstr "留空使用板卡默认值。"
+
+msgid "Next"
+msgstr "下一步"
+
+msgid "No supported PON line was found."
+msgstr "未找到支持的 PON 线路。"
+
+msgid "Optional registration settings"
+msgstr "可选注册参数"
+
+msgid "PON Setup Wizard"
+msgstr "PON 设置向导"
+
+msgid "PON interface"
+msgstr "PON 接口"
+
+msgid "PON mode"
+msgstr "PON 制式"
+
+msgid "PON registration"
+msgstr "光纤注册"
+
+msgid "PPPoE password"
+msgstr "宽带密码"
+
+msgid "PPPoE username"
+msgstr "宽带账号"
+
+msgid "Registration ID / PLOAM password"
+msgstr "注册 ID / PLOAM 密码"
+
+msgid "Registration ID must be printable ASCII and within the %d-byte limit, or a 72-digit hexadecimal value."
+msgstr "注册 ID 请填写最多 %d 字节的可打印 ASCII 字符，或 72 位十六进制字符。"
+
+msgid "Review"
+msgstr "确认设置"
+
+msgid "Save & Apply"
+msgstr "保存并应用"
+
+msgid "Select a LAN port for IPTV."
+msgstr "请为 IPTV 选择一个 LAN 网口。"
+
+msgid "Select a port"
+msgstr "请选择网口"
+
+msgid "Serial number (SN)"
+msgstr "序列号（SN）"
+
+msgid "The existing IPTV configuration will be kept."
+msgstr "保留已有的 IPTV 配置。"
+
+msgid "The selected mode has no PON authentication configuration."
+msgstr "缺少所选制式的 PON 认证配置。"
+
+msgid "The selected port carries ordinary LAN traffic and a tagged IPTV VLAN. Use a VLAN-aware switch at the other end."
+msgstr "网口同时承载普通 LAN 和带标签的 IPTV。网线另一端使用支持 VLAN 的交换机。"
+
+msgid "These settings are already applied."
+msgstr "这些设置已经应用。"
+
+msgid "Use 16 hexadecimal digits or a four-character vendor prefix and eight hexadecimal digits."
+msgstr "输入 16 位十六进制字符，或 4 位厂商前缀加 8 位十六进制字符。"
+
+msgid "Use printable ASCII for LOID (up to 24 bytes) and LOID password (up to 12 bytes)."
+msgstr "LOID 和密码请填写可打印的 ASCII 字符。LOID 最长 24 字节，密码最长 12 字节。"
+
+msgid "Vendor ID"
+msgstr "厂商代码"
+
+msgid "Vendor ID must contain exactly four printable ASCII characters."
+msgstr "厂商代码必须为 4 个可打印的 ASCII 字符。"
+
+msgid "Write access is required to use this wizard."
+msgstr "使用向导需要配置写权限。"
+
+msgid "Custom"
+msgstr "自定义"
+
+msgid "Custom Vendor ID"
+msgstr "自定义厂商 ID"
+
+msgid "Default"
+msgstr "默认"
+
+msgid "FiberHome"
+msgstr "烽火"
+
+msgid "Huawei"
+msgstr "华为"
+
+msgid "Nokia / Alcatel-Lucent"
+msgstr "诺基亚 / 阿尔卡特朗讯"
+
+msgid "ZTE"
+msgstr "中兴"
+
+msgid "GPON availability depends on the optical frontend design."
+msgstr "根据光前端设计，GPON 不一定可用"
+
+msgid "Optional."
+msgstr "可选。"

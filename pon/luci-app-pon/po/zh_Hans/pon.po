@@ -293,6 +293,9 @@ msgstr "PHY 就绪"
 msgid "PON"
 msgstr "PON"
 
+msgid "PON Advanced Settings"
+msgstr "PON 高级设置"
+
 msgid "PON interface"
 msgstr "PON 接口"
 
