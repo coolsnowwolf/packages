@@ -232,7 +232,7 @@ fn rate(current: Option<u64>, previous: Option<u64>, elapsed: Duration) -> Optio
 
 fn collect(root: &Path, id: u8, registration: &str) -> DataPathStatus {
     static SAMPLES: OnceLock<Mutex<BTreeMap<String, Counters>>> = OnceLock::new();
-    let interface = super::RESOURCES
+    let interface = super::active_resources()
         .interface(id)
         .unwrap_or("unmapped")
         .to_owned();

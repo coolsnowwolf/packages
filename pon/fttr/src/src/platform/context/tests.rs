@@ -248,16 +248,17 @@ fn registered_h3c_resources_pass_selection_without_opening_hardware() {
     let platform = PlatformContext::resolve(PlatformId::H3cHm2004Du).unwrap();
     assert_eq!(
         platform.resources().onu_ids.len(),
-        crate::platform::h3c_hm2004_du::ONU_COUNT
+        crate::platform::h3c_hm2004_du::active_resources().onu_ids.len()
     );
     let info = platform.info();
     assert_eq!(info.selection, fttr_api::PlatformSelection::Selected);
     assert_eq!(info.platform_id, "h3c-hm2004-du");
-    assert_eq!(info.onus.len(), crate::platform::h3c_hm2004_du::ONU_COUNT);
+    assert_eq!(info.onus.len(), crate::platform::h3c_hm2004_du::active_resources().onu_ids.len());
     assert_eq!(info.onus[0].onu_id, 0);
     assert_eq!(info.onus[0].interface.as_deref(), Some("fttr1"));
-    assert_eq!(info.onus[15].onu_id, 15);
-    assert_eq!(info.onus[15].interface.as_deref(), Some("fttr16"));
+    let last = info.onus.last().unwrap();
+    assert_eq!(usize::from(last.onu_id) + 1, info.onus.len());
+    assert_eq!(last.interface.as_deref(), Some(format!("fttr{}", info.onus.len()).as_str()));
     assert!(info.operations.optical_control);
     assert!(info.operations.transceiver_telemetry);
     assert!(info.operations.fpga_diagnostics);

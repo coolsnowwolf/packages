@@ -1,5 +1,5 @@
 //! H3C implementation of the shared platform operation boundary.
-use super::{diagnostic_cli, firmware, fmcs, health, omci, runtime, Hm2004Du, RESOURCES};
+use super::{active_resources, diagnostic_cli, firmware, fmcs, health, omci, runtime, Hm2004Du};
 use crate::{
     controller::inventory::WorkerRequest,
     platform::{
@@ -23,7 +23,7 @@ impl PlatformBackend for Hm2004Du {
         Self::DESCRIPTOR
     }
     fn resources(&self) -> &'static Resources {
-        &RESOURCES
+        active_resources()
     }
     fn operations(&self) -> fttr_api::PlatformOperations {
         fttr_api::PlatformOperations {

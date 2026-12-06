@@ -10,7 +10,7 @@ pub(super) fn snapshot(
         services,
         sources,
         crate::platform::status::Hardware {
-            switch_port_count: 16,
+            switch_port_count: super::active_resources().downstream_interfaces.len() as u8,
             supports_pinning: true,
             ranging_source: |id| {
                 format!(

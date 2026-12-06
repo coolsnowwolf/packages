@@ -52,13 +52,31 @@ const DOWNSTREAM_INTERFACES: [&str; ONU_COUNT] = [
 ];
 
 #[cfg(feature = "platform-h3c-hm2004-du")]
-pub const RESOURCES: super::resources::Resources = super::resources::Resources {
+const RESOURCES: super::resources::Resources = super::resources::Resources {
     onu_ids: &ONU_IDS,
     management_interfaces: &["molt_ploam", "molt_omci", "fttr0"],
     capture_interface: Some("fttr0"),
     downstream_interfaces: &DOWNSTREAM_INTERFACES,
     allocations: &allocations(),
 };
+
+#[cfg(feature = "platform-h3c-hm2004-du")]
+pub fn active_resources() -> &'static super::resources::Resources {
+    static ACTIVE: std::sync::OnceLock<super::resources::Resources> = std::sync::OnceLock::new();
+    ACTIVE.get_or_init(|| {
+        let count = std::fs::read_to_string("/sys/module/h3c_fmcs/parameters/downstream_ports")
+            .ok()
+            .and_then(|value| value.trim().parse::<usize>().ok())
+            .filter(|count| (1..=ONU_COUNT).contains(count))
+            .unwrap_or(4);
+        super::resources::Resources {
+            onu_ids: &RESOURCES.onu_ids[..count],
+            downstream_interfaces: &RESOURCES.downstream_interfaces[..count],
+            allocations: &RESOURCES.allocations[..count],
+            ..RESOURCES
+        }
+    })
+}
 
 #[cfg(feature = "platform-h3c-hm2004-du")]
 const fn allocations() -> [super::resources::OnuResources; ONU_COUNT] {

@@ -5,6 +5,7 @@
  * - fttr1 ~ fttr16: Downstream switch ports mapped to ONU-ID 0~15
  */
 
+#include <linux/moduleparam.h>
 #include <linux/netdevice.h>
 #include <linux/etherdevice.h>
 #include <linux/skbuff.h>
@@ -24,6 +25,10 @@ struct fmcs_fttr_port_priv {
 static rx_handler_result_t fmcs_handle_frame(struct sk_buff **pskb);
 
 /* Explicit opt-in, bit 0 = fttr1. Carrier loss revokes the affected bit. */
+static unsigned int downstream_ports = 4;
+module_param(downstream_ports, uint, 0444);
+MODULE_PARM_DESC(downstream_ports, "Number of FTTR downstream ports (1-16)");
+
 static unsigned int routed_offload_mask;
 static unsigned int bridge_offload_mask;
 static DEFINE_SPINLOCK(fmcs_bridge_gate_lock);
@@ -838,6 +843,9 @@ int fmcs_netdevs_init(struct fmcs_priv *priv)
 	u8 base_mac[ETH_ALEN];
 	u8 port_mac[ETH_ALEN];
 
+	if (!downstream_ports || downstream_ports > FMCS_MAX_FTTR_PORTS)
+		return -EINVAL;
+
 	skb_queue_head_init(&priv->ploam_tx_queue);
 	INIT_WORK(&priv->ploam_tx_work, fmcs_ploam_tx_work);
 
@@ -912,8 +920,8 @@ int fmcs_netdevs_init(struct fmcs_priv *priv)
 		goto err_unreg_fttr;
 	}
 
-	/* Create downstream DSA-style switch ports fttr1 ~ fttr16 */
-	for (i = 0; i < FMCS_MAX_FTTR_PORTS; i++) {
+	/* Create downstream DSA-style switch ports. */
+	for (i = 0; i < downstream_ports; i++) {
 		char ifname[IFNAMSIZ];
 		struct net_device *dev;
 		struct fmcs_fttr_port_priv *port_priv;

@@ -110,7 +110,7 @@ impl OpticalBackend for RuntimeOptics<'_> {
 }
 
 fn setup_bridge() -> io::Result<()> {
-    crate::platform::openwrt::network::setup_bridge(&super::RESOURCES, "br-lan")
+    crate::platform::openwrt::network::setup_bridge(super::active_resources(), "br-lan")
 }
 
 fn start_ipc_server(
@@ -502,7 +502,7 @@ fn initialize_hardware(stopping: &AtomicBool) -> io::Result<OpticalState> {
             );
             applied?;
             setup_bridge()?;
-            for &id in crate::platform::h3c_hm2004_du::RESOURCES.onu_ids {
+            for &id in crate::platform::h3c_hm2004_du::active_resources().onu_ids {
                 clear_offline_hardware(id)?;
             }
             Ok(())
