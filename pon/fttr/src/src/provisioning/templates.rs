@@ -1253,14 +1253,7 @@ mod tests {
                 .value,
             "None"
         );
-        assert_eq!(
-            p_none
-                .iter()
-                .find(|p| p.name.ends_with(".BasicAuthenticationMode"))
-                .unwrap()
-                .value,
-            "None"
-        );
+        assert!(p_none.iter().all(|p| !p.name.ends_with(".BasicAuthenticationMode")));
         assert!(p_none.iter().all(|p| !p.name.contains("PreSharedKey")));
 
         // 2. WPA3-SAE

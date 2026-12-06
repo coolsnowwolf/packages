@@ -159,7 +159,12 @@ pub(super) fn advance(op: &mut Operation, reachable: bool) {
             op.pending = state == TaskOutcome::AcceptedPendingApply;
             op.written = state != TaskOutcome::Unknown;
             op.credential_write = op.changes.iter().any(|p| p.secret).then_some(state);
-            let delay = op.device.contract().requirements.settle_seconds;
+            let mut delay = op.device.contract().requirements.settle_seconds;
+            if op.device.contract().id == "hl202-cu"
+                && op.changes.iter().any(|p| p.name.contains(".WLANConfiguration."))
+            {
+                delay = delay.max(3);
+            }
             if delay == 0 {
                 queue_read(op, OperationPhase::Verifying);
             } else {
