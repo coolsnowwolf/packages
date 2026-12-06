@@ -425,6 +425,9 @@ static void airoha_xpon_epon_reset_registration(struct airoha_xpon *xpon)
 static void airoha_xpon_epon_enter_denied(struct airoha_xpon *xpon)
 {
 	airoha_xpon_epon_reset_registration(xpon);
+	/* An explicit OLT NACK proves upstream bursts reached the OLT. */
+	xpon->epon.frontend_reset_pending = false;
+	xpon->epon.frontend_reset_deferred = false;
 	xpon->epon.mpcp_state = AIROHA_EPON_MPCP_DENIED;
 	xpon->epon.denied_until =
 		jiffies + msecs_to_jiffies(AIROHA_EPON_NACK_SILENT_MS);
@@ -675,6 +678,8 @@ void airoha_xpon_epon_stop_rx(struct airoha_xpon *xpon)
 	                AIROHA_SCU_EPON_LOGIC_RESET);
 	airoha_pcs_pon_stop_rx(xpon->pcs);
 	airoha_xpon_epon_reset_registration(xpon);
+	xpon->epon.frontend_reset_pending = false;
+	xpon->epon.frontend_reset_deferred = false;
 	xpon->epon.pcs_synced = false;
 	xpon->epon.sync_loss_since = 0;
 	xpon->mac_initialized = false;
@@ -826,6 +831,7 @@ static void airoha_xpon_epon_complete_registration(struct airoha_xpon *xpon)
 	xpon->epon.ever_registered = true;
 	xpon->epon.requests_since_message = 0;
 	xpon->epon.registered_since = jiffies;
+	xpon->epon.registration_epoch++;
 	xpon->data_path.configured = true;
 	xpon->lifecycle = AIROHA_XPON_OPERATIONAL;
 	airoha_xpon_oam_set_link(xpon->oam, true, xpon->epon.llid,
@@ -959,19 +965,24 @@ irqreturn_t airoha_xpon_epon_irq(struct airoha_xpon *xpon)
 		 * and must not escalate; a registered MAC has a grant every period.
 		 */
 		if (xpon->epon.mpcp_state == AIROHA_EPON_MPCP_REGISTERED) {
+			unsigned long stable_at =
+				xpon->epon.registered_since +
+				msecs_to_jiffies(AIROHA_EPON_TX_WEDGE_EPOCH_MS);
+
 			/*
 			 * Only a tight re-registration loop escalates: a registration
 			 * that survives for a while proves the burst path works.
 			 */
-			if (jiffies_to_msecs(jiffies -
-			                     xpon->epon.registered_since) >
-			    AIROHA_EPON_TX_WEDGE_EPOCH_MS) {
+			if (!time_before(jiffies, stable_at)) {
 				xpon->epon.registered_timeout_streak = 0;
 				xpon->epon.tx_rearm_count = 0;
+				xpon->epon.frontend_reset_pending = false;
+				xpon->epon.frontend_reset_deferred = false;
 			}
 			xpon->epon.registered_timeout_streak++;
 			if (xpon->epon.registered_timeout_streak >=
-			    AIROHA_EPON_TX_WEDGE_TIMEOUTS) {
+			            AIROHA_EPON_TX_WEDGE_TIMEOUTS ||
+			    xpon->epon.frontend_reset_pending) {
 				xpon->epon.frontend_reset_pending = true;
 				mod_delayed_work(system_wq, &xpon->link_work, 0);
 			}
@@ -1085,16 +1096,43 @@ int airoha_xpon_epon_recover_tx(struct airoha_xpon *xpon)
 {
 	struct airoha_pon_frontend_diagnostics diagnostics = {};
 	const struct airoha_xpon_mode_info *mode;
-	bool forced = xpon->epon.frontend_reset_forced ||
-	              xpon->epon.frontend_reload_forced;
+	bool reset_forced = READ_ONCE(xpon->epon.frontend_reset_forced);
+	bool reload_forced = READ_ONCE(xpon->epon.frontend_reload_forced);
+	bool forced = reset_forced || reload_forced;
 	int ret;
 
 	if (!xpon->epon.frontend_reset_pending && !forced)
 		return 0;
 
-	if (!xpon->tx_armed || !airoha_xpon_mode_is_epon(xpon->active_mode)) {
+	if (!xpon->tx_armed || !airoha_xpon_mode_is_epon(xpon->active_mode) ||
+	    !xpon->optical_signal) {
 		xpon->epon.frontend_reset_pending = false;
-		xpon->epon.frontend_reset_forced = false;
+		xpon->epon.frontend_reset_deferred = false;
+		WRITE_ONCE(xpon->epon.frontend_reset_forced, false);
+		WRITE_ONCE(xpon->epon.frontend_reload_forced, false);
+		return 0;
+	}
+
+	if (!forced && xpon->epon.mpcp_state == AIROHA_EPON_MPCP_DENIED) {
+		xpon->epon.frontend_reset_pending = false;
+		xpon->epon.frontend_reset_deferred = false;
+		return 0;
+	}
+
+	/*
+	 * A registration that survives the wedge epoch proves the burst path
+	 * works, even while an earlier recovery is still in cooldown.
+	 */
+	if (!forced &&
+	    xpon->epon.mpcp_state == AIROHA_EPON_MPCP_REGISTERED &&
+	    !time_before(jiffies,
+	                 xpon->epon.registered_since +
+	                         msecs_to_jiffies(
+	                                 AIROHA_EPON_TX_WEDGE_EPOCH_MS))) {
+		xpon->epon.frontend_reset_pending = false;
+		xpon->epon.frontend_reset_deferred = false;
+		xpon->epon.registered_timeout_streak = 0;
+		xpon->epon.tx_rearm_count = 0;
 		return 0;
 	}
 
@@ -1105,8 +1143,28 @@ int airoha_xpon_epon_recover_tx(struct airoha_xpon *xpon)
 	if (!forced && time_before(jiffies, xpon->epon.frontend_reset_after))
 		return 0;
 
+	/*
+	 * Give one active post-cooldown registration a bounded observation
+	 * window so a stale request does not tear down a healthy new LLID.
+	 * If that registration still times out and the worker wakes up after a
+	 * later registration, recover without deferring a second time.
+	 */
+	if (!forced && xpon->epon.mpcp_state == AIROHA_EPON_MPCP_REGISTERED) {
+		if (!xpon->epon.frontend_reset_deferred) {
+			xpon->epon.frontend_reset_deferred = true;
+			xpon->epon.frontend_reset_defer_epoch =
+				xpon->epon.registration_epoch;
+			return 0;
+		}
+		if (xpon->epon.frontend_reset_defer_epoch ==
+		    xpon->epon.registration_epoch)
+			return 0;
+	}
+
 	xpon->epon.frontend_reset_pending = false;
-	xpon->epon.frontend_reset_forced = false;
+	xpon->epon.frontend_reset_deferred = false;
+	WRITE_ONCE(xpon->epon.frontend_reset_forced, false);
+	WRITE_ONCE(xpon->epon.frontend_reload_forced, false);
 
 	mode = airoha_xpon_mode_info(xpon->active_mode);
 	if (!mode)
@@ -1137,7 +1195,7 @@ int airoha_xpon_epon_recover_tx(struct airoha_xpon *xpon)
 	 * report TX ready afterwards, which covers the same fault one second
 	 * after the gate opens instead of three MPCP periods later.
 	 */
-	if (!xpon->epon.frontend_reload_forced &&
+	if (!reload_forced &&
 	    xpon->epon.tx_rearm_count < AIROHA_EPON_TX_REARM_ATTEMPTS) {
 		xpon->epon.tx_rearm_count++;
 		ret = airoha_pon_frontend_prepare(xpon->frontend,
@@ -1194,7 +1252,6 @@ int airoha_xpon_epon_recover_tx(struct airoha_xpon *xpon)
 	xpon->epon.registered_timeout_streak = 0;
 	xpon->epon.requests_since_message = 0;
 	xpon->epon.tx_rearm_count = 0;
-	xpon->epon.frontend_reload_forced = false;
 	xpon->epon.frontend_reset_after =
 		jiffies + msecs_to_jiffies(AIROHA_EPON_TX_WEDGE_RETRY_MS);
 

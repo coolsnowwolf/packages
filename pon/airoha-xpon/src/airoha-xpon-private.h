@@ -110,8 +110,11 @@ struct airoha_xpon_epon {
 	 * OLT. link_work consumes it and reloads the optical frontend.
 	 */
 	bool frontend_reset_pending;
+	bool frontend_reset_deferred;
 	bool frontend_reset_forced;
 	bool frontend_reload_forced;
+	u32 registration_epoch;
+	u32 frontend_reset_defer_epoch;
 	unsigned int registered_timeout_streak;
 	/*
 	 * Gate re-arms already spent on this wedge. Re-arming is repeated before
