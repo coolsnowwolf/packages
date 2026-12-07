@@ -156,8 +156,7 @@ function rename(request) {
 	return uci.commit('fttr_setup') ? { saved: true } : { error: 'save_failed' };
 }
 
-function apply_device(uci, bus, serial) {
-	const topology = bus.call('fttr', 'get_topology', {});
+function stage_device(uci, topology, profiles, serial) {
 	const node = filter(topology?.nodes ?? [], (n) => n.detail?.kind == 'onu' &&
 		uc(n.detail.serial_number ?? '') == serial && n.detail.registration == 'o5_operation')[0];
 	if (!node)
@@ -173,9 +172,6 @@ function apply_device(uci, bus, serial) {
 	if (!template || uci.get('fttr', template) != 'template')
 		return { error: 'missing_template' };
 
-	const profiles = wireless(uci);
-	if (!length(profiles))
-		return { error: 'no_wifi' };
 	let updates = {};
 	for (let band in profiles) {
 		const profile = profiles[band];
@@ -223,8 +219,14 @@ function apply_device(uci, bus, serial) {
 			return { error: 'save_failed' };
 	}
 
-	if (!uci.save('fttr'))
+	return { id };
+}
+
+function activate_config(uci, bus) {
+	if (!uci.save('fttr')) {
+		uci.revert('fttr');
 		return { error: 'save_failed' };
+	}
 	let valid = false;
 	try {
 		valid = bus.call('fttr', 'config_check', {})?.valid == true;
@@ -238,6 +240,10 @@ function apply_device(uci, bus, serial) {
 	const reload = bus.call('fttr', 'config_reload', {});
 	if (!reload || reload.error || reload.config_load?.state == 'waiting')
 		return { error: 'reload_failed', saved: true };
+	return null;
+}
+
+function start_device(bus, id) {
 	const request = { action: 'apply', target: id, management: true };
 	let result = bus.call('fttr', 'sync', request);
 	if (result?.error == 'device already has an active operation') {
@@ -252,10 +258,48 @@ function apply_device(uci, bus, serial) {
 	return { started: true, operation: result.operation_ids[0] };
 }
 
-function apply(request) {
-	const serial = uc(request.args.serial ?? '');
-	if (!match(serial, /^[A-Z0-9]{12}$/))
+function stage_and_start(uci, bus, serials) {
+	const topology = bus.call('fttr', 'get_topology', {});
+	const profiles = wireless(uci);
+	if (!length(profiles))
+		return { error: 'no_wifi' };
+
+	const results = {};
+	const staged = {};
+	for (let serial in serials) {
+		const result = stage_device(uci, topology, profiles, serial);
+		if (result.error == 'save_failed') {
+			uci.revert('fttr');
+			return result;
+		}
+		if (result.id)
+			staged[serial] = result.id;
+		else
+			results[serial] = result;
+	}
+
+	if (length(staged)) {
+		// Commit every selected ONU before starting the first operation.
+		// Adding a device during an apply can defer the config reload.
+		const error = activate_config(uci, bus);
+		for (let serial in staged) {
+			try {
+				results[serial] = error ?? start_device(bus, staged[serial]);
+			} catch (failure) {
+				results[serial] = { error: 'sync_failed', saved: true };
+			}
+		}
+	}
+	return { results };
+}
+
+function apply_devices(serials) {
+	if (type(serials) != 'array' || !length(serials) || length(serials) > 16 ||
+	    length(filter(serials, (serial) => type(serial) == 'string' &&
+		    match(serial, /^[A-Za-z0-9]{12}$/))) != length(serials))
 		return { error: 'invalid_device' };
+
+	serials = uniq(map(serials, (serial) => uc(serial)));
 
 	const uci = cursor();
 	if (length(uci.changes()?.fttr ?? {}))
@@ -264,14 +308,25 @@ function apply(request) {
 	const bus = connect();
 	if (!bus)
 		return { error: 'service_unavailable' };
-	let result;
+	let response;
 	try {
-		result = apply_device(uci, bus, serial);
+		response = stage_and_start(uci, bus, serials);
 	} catch (error) {
-		result = { error: 'sync_failed' };
+		uci.revert('fttr');
+		response = { error: 'sync_failed' };
 	}
 	bus.disconnect();
-	return result;
+	return response;
+}
+
+function apply(request) {
+	const serial = request.args.serial ?? '';
+	const response = apply_devices([ serial ]);
+	return response.results?.[uc(serial)] ?? response;
+}
+
+function apply_all(request) {
+	return apply_devices(request.args.serials);
 }
 
 function save_dhcp(request) {
@@ -332,6 +387,7 @@ return {
 	'fttr-setup': {
 		status: { call: read_status },
 		apply: { args: { serial: 'string' }, call: apply },
+		apply_all: { args: { serials: [] }, call: apply_all },
 		save_dhcp: {
 			args: { enabled: false, start: '', limit: '', lease: '', provisioning: false, bridge: false, mode: '' },
 			call: save_dhcp

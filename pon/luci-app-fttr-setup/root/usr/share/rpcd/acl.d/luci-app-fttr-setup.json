@@ -5,7 +5,7 @@
 			"ubus": { "fttr-setup": [ "status" ] }
 		},
 		"write": {
-			"ubus": { "fttr-setup": [ "apply", "rename", "save_dhcp" ] }
+			"ubus": { "fttr-setup": [ "apply", "apply_all", "rename", "save_dhcp" ] }
 		}
 	}
 }

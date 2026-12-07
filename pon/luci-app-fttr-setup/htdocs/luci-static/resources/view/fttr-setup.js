@@ -6,6 +6,7 @@
 
 const status = rpc.declare({ object: 'fttr-setup', method: 'status', nobatch: true });
 const apply = rpc.declare({ object: 'fttr-setup', method: 'apply', params: [ 'serial' ] });
+const applyAll = rpc.declare({ object: 'fttr-setup', method: 'apply_all', params: [ 'serials' ] });
 const rename = rpc.declare({ object: 'fttr-setup', method: 'rename', params: [ 'serial', 'name' ] });
 const saveDhcp = rpc.declare({
 	object: 'fttr-setup', method: 'save_dhcp',
@@ -464,14 +465,15 @@ return view.extend({
 						if (data)
 							render(data);
 						feedback.replaceChildren();
+						let response;
+						try {
+							response = all ? await applyAll(routers.map(router => router.serial)) :
+								await apply(routers[0].serial);
+						} catch (error) {
+							response = { error: 'sync_failed' };
+						}
 						for (const router of routers) {
-							let result;
-							try {
-								// The RPC saves and reloads the shared FTTR configuration.
-								result = await apply(router.serial);
-							} catch (error) {
-								result = { error: 'sync_failed' };
-							}
+							const result = all ? response?.results?.[router.serial.toUpperCase()] ?? response : response;
 							if (result?.started && result.operation) {
 								synchronize.operations.set(router.serial, result.operation);
 							} else {
