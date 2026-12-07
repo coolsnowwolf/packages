@@ -614,10 +614,13 @@ pub(super) fn compile_auth(
         .unwrap();
     }
     for s in sections.values().filter(|s| s.kind == "device") {
-        auth.selections.insert(
-            s.get("optical_sn").to_ascii_uppercase(),
-            s.get("omci_adapter").into(),
-        );
+        // Registering an ONU with automatic selection leaves its OMCI
+        // adapter policy unchanged.
+        let adapter = s.get("omci_adapter");
+        if !matches!(adapter, "" | "auto") {
+            auth.selections
+                .insert(s.get("optical_sn").to_ascii_uppercase(), adapter.into());
+        }
         if let Some(policy) = crate::omci_auth::parse_policy(
             s.get("auth_mode"),
             s.get("auth_loid"),

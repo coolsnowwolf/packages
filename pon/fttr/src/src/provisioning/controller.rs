@@ -406,6 +406,10 @@ impl Controller {
             && self.config.management_network.as_ref().is_some_and(|d| {
                 devices.iter().any(|device| device.backend() == "acs")
                     && !super::management_network::matches_desired(d)
+                    // Automatic host setup can finish after an explicit
+                    // management apply queues the operation. The scheduler
+                    // waits for the matching host network before any ACS work.
+                    && !(management && d.automatic && d.enabled && d.acs_enabled)
             })
         {
             return Err(

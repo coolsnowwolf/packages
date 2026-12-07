@@ -44,6 +44,7 @@ fn connection_request_toggle_rechecks_verified_settings_when_only_flag_changes()
                 time,
                 acs_available: true,
                 authorization: Some((1, automatic)),
+                write_approved: true,
             };
             let first = coordinator
                 .schedule(observe(&device, 100, None), &sources)

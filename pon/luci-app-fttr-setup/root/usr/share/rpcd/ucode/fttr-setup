@@ -198,7 +198,7 @@ function apply_device(uci, bus, serial) {
 		id = 'onu_' + lc(serial);
 		const options = {
 			optical_sn: serial, group,
-			omci_adapter: 'hl202', bootstrap_adapter: 'hl202-mqtt-acs',
+			omci_adapter: 'auto', bootstrap_adapter: 'hl202-mqtt-acs',
 			provisioning_adapter: 'hl202-cu'
 		};
 		if (uci.get('fttr', id) || !uci.set('fttr', id, 'device'))

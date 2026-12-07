@@ -94,6 +94,38 @@
 .fttr-scroll { overflow-x: auto; }
 .fttr-scroll .table { min-width: 40rem; }
 .fttr-scroll .table-titles { background: var(--fttr-tint); }
+.fttr-scroll .fttr-device-table-header { border-bottom: 0 !important; }
+.fttr-scroll .fttr-device-table-header > td {
+	padding: 0 0 1rem;
+	vertical-align: middle;
+}
+.fttr-device-table-header h3 { margin: 0; }
+.fttr-scroll .fttr-device-action {
+	padding-inline: .5em;
+	text-align: center;
+	white-space: nowrap;
+}
+.fttr-management-wait {
+	display: inline-flex;
+	align-items: center;
+	gap: .4em;
+}
+.fttr-management-spinner {
+	box-sizing: border-box;
+	width: .85em;
+	height: .85em;
+	flex: none;
+	border: .12em solid currentColor;
+	border-inline-end-color: transparent;
+	border-radius: 50%;
+	animation: fttr-management-spin .8s linear infinite;
+}
+@keyframes fttr-management-spin {
+	to { transform: rotate(360deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+	.fttr-management-spinner { animation: none; }
+}
 .fttr-serial { display: block; opacity: .7; overflow-wrap: anywhere; }
 .fttr-online::before, .fttr-offline::before {
 	content: '';

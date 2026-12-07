@@ -5,7 +5,7 @@ LUCI_TITLE:=Simple FTTR setup and topology
 LUCI_DEPENDS:=+luci-base +openwrt-fttr +rpcd-mod-ucode +ucode-mod-uci +ucode-mod-ubus +ucode-mod-fs
 LUCI_PKGARCH:=all
 PKG_VERSION:=0.1.0
-PKG_RELEASE:=14
+PKG_RELEASE:=17
 PKG_LICENSE:=Apache-2.0
 PKG_PO_VERSION:=$(PKG_VERSION)-r$(PKG_RELEASE)
 

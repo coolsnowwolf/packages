@@ -269,6 +269,7 @@ pub(super) struct Observation<'a> {
     pub time: u64,
     pub acs_available: bool,
     pub authorization: Option<(u64, bool)>,
+    pub write_approved: bool,
 }
 
 struct Job {
@@ -422,6 +423,7 @@ impl Coordinator {
             time,
             acs_available,
             authorization,
+            write_approved,
         } = observation;
         let automatic = if device.bootstrap_adapter == "hl202-mqtt-acs" {
             sources.automatic_source(&device.optical_sn, time)
@@ -566,6 +568,12 @@ impl Coordinator {
                 Phase::ManualRequired,
                 time,
                 "configure the selected manual ACS path and wait for a fresh Inform",
+            );
+        } else if !write_approved {
+            r.set_phase(
+                Phase::AwaitingApply,
+                time,
+                "apply device configuration to authorize HL202 management bootstrap",
             );
         } else if target.is_none() {
             r.set_phase(Phase::WaitingIdentity, time, automatic.err().unwrap_or("waiting for a unique fresh MQTT source MAC learned on this device's online ONU interface"));
@@ -1401,6 +1409,7 @@ mod tests {
             time,
             acs_available: true,
             authorization: Some((1, true)),
+            write_approved: true,
         })
     }
     #[test]
@@ -1489,7 +1498,8 @@ mod tests {
                 freshness: 180,
                 time: 100,
                 acs_available: true,
-                authorization: None
+                authorization: None,
+                write_approved: true,
             })
             .is_none());
         assert_eq!(c.records[&d.id].state, Phase::ManualRequired);
@@ -1642,6 +1652,7 @@ mod tests {
                 time,
                 acs_available: true,
                 authorization: Some((epoch, false)),
+                write_approved: true,
             })
         };
         let first = observe(&mut c, 100, None, false, 1).unwrap();

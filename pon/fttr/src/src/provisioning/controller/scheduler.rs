@@ -148,6 +148,7 @@ pub(super) fn tick(engine: &Arc<Mutex<crate::pon_engine::PonEngine>>, batch: Rea
                     && c.acs_status.enabled
                     && c.acs_status.error.is_none(),
                 authorization: management_network::grant(&d.id, &d.optical_sn),
+                write_approved: crate::provisioning::runtime_store::approved(&d.optical_sn),
             });
         }
         if d.backend_kind() == Backend::Disabled {
