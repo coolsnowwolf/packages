@@ -1,0 +1,21 @@
+#!/bin/sh /etc/rc.common
+USE_PROCD=1
+START=98
+STOP=8
+start_service() {
+ [ "$(uci -q get fttr_zte_mesh.main.enabled)" = 1 ] || return 0
+ local bridge
+ bridge=$(uci -q get zte_mesh.main.bridge)
+ [ -n "$bridge" ] || bridge=br-lan
+ procd_open_instance observer
+ procd_set_param command /usr/libexec/fttr-zte-mesh/topology "$bridge"
+ procd_set_param respawn 3600 5 5
+ procd_close_instance
+ procd_open_instance poll
+ procd_set_param command /usr/bin/ucode /usr/libexec/fttr-zte-mesh/query.uc
+ procd_set_param respawn 3600 5 5
+ procd_close_instance
+}
+service_triggers() {
+ procd_add_reload_trigger fttr_zte_mesh zte_mesh
+}

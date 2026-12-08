@@ -18,6 +18,8 @@ const pages = {
 	fiber: _('Module Information')
 };
 const errors = {
+	zte_mesh_unavailable: _('The ZTE Mesh controller is not enabled.'),
+	zte_mesh_sync_failed: _('ZTE Mesh synchronization failed. Check the controller service.'),
 	service_unavailable: _('The FTTR service is unavailable.'),
 	device_offline: _('The sub-router is offline.'),
 	unsupported_device: _('Configure this sub-router in the advanced FTTR interface first.'),
@@ -32,6 +34,9 @@ const errors = {
 	sync_failed: _('Wi-Fi settings were saved. The FTTR service could not start synchronization.')
 };
 const syncStates = {
+	mesh_name_match: _('Wi-Fi names synchronized (Mesh)'),
+	mesh_drift: _('Wi-Fi names differ (Mesh)'),
+	mesh_waiting: _('Waiting for Mesh report'),
 	verified: _('Sync successful √'),
 	accepted_unverified: _('Waiting for verification'),
 	waiting_management: _('Waiting for management connection'),
@@ -156,7 +161,7 @@ function deviceTable(data, action, editName) {
 			E('td', { class: 'td' }, badge(router.online)),
 			E('td', { class: 'td' }, power(router.rx)),
 			E('td', { class: 'td' }, router.ip || '—'),
-			E('td', { class: 'td', 'aria-live': 'polite' }, waitingForManagement ?
+			E('td', { class: 'td', 'aria-live': 'polite', title: router.sync_source == 'zte_mesh' ? _('Reported SSID names only; passwords are not read back.') : '' }, waitingForManagement ?
 				E('span', { class: 'fttr-management-wait' }, [
 					sync, E('span', { class: 'fttr-management-spinner', 'aria-hidden': 'true' })
 				]) : sync),

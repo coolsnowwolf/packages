@@ -259,3 +259,21 @@ msgstr "设置已保存，正在应用管理 DHCP…"
 
 msgid "Settings saved."
 msgstr "设置已保存。"
+
+msgid "Wi-Fi names synchronized (Mesh)"
+msgstr "名称已同步（Mesh）"
+
+msgid "Wi-Fi names differ (Mesh)"
+msgstr "名称不一致（Mesh）"
+
+msgid "Waiting for Mesh report"
+msgstr "等待 Mesh 回报"
+
+msgid "The ZTE Mesh controller is not enabled."
+msgstr "请先启用 ZTE Mesh 控制器。"
+
+msgid "ZTE Mesh synchronization failed. Check the controller service."
+msgstr "ZTE Mesh 同步失败，请检查控制器服务。"
+
+msgid "Reported SSID names only; passwords are not read back."
+msgstr "仅核对从设备回报的无线名称，未读回密码。"

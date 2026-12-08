@@ -46,6 +46,8 @@ function wireless(uci) {
 function read_status() {
 	const bus = connect();
 	const topology = bus?.call('fttr', 'get_topology', {});
+	let zte = {};
+	try { zte = bus?.call('fttr.zte-mesh', 'status', {}) ?? {}; } catch (e) {}
 	bus?.disconnect();
 	const uci = cursor();
 	let profiles = wireless(uci);
@@ -92,7 +94,8 @@ function read_status() {
 		routers: map(filter(topology.nodes ?? [], (n) => n.detail?.kind == 'onu'), (n) => {
 			const link = filter(topology.links ?? [], (l) => l.target == n.id && l.relation == 'pon_logical')[0];
 			const detail = n.detail;
-			let ip = detail.extensions?.hl202?.ip;
+			const mesh = detail.vendor == 'ZTEG' ? filter(zte.routers ?? [], (r) => r.serial == uc(detail.serial_number ?? ''))[0] : null;
+			let ip = mesh?.ip ?? detail.extensions?.hl202?.ip;
 			if (!ip && detail.model == 'HL202-DU-C' && detail.serial_number &&
 			    detail.registration == 'o5_operation') {
 				// The factory LAN DHCP hostname carries the MAC; its last four
@@ -115,9 +118,10 @@ function read_status() {
 				name: n.label, model: detail.model, serial: detail.serial_number,
 				alias: detail.serial_number ?
 					uci.get('fttr_setup', 'onu_' + lc(detail.serial_number), 'name') : null,
-				sync: detail.wifi_sync,
-				operation: detail.provisioning?.operation_id,
-				phase: detail.provisioning?.state,
+				sync: mesh?.sync ?? detail.wifi_sync,
+				sync_source: mesh?.sync_source,
+				operation: mesh?.operation ?? detail.provisioning?.operation_id,
+				phase: mesh?.phase ?? detail.provisioning?.state,
 				ssids: map(detail.ssids ?? [], (item) => ({
 					state: item.state, current: item.current_revision, reason: item.reason
 				})),
@@ -266,7 +270,16 @@ function stage_and_start(uci, bus, serials) {
 
 	const results = {};
 	const staged = {};
+	let zte = {};
+	try { zte = bus.call('fttr.zte-mesh', 'status', {}) ?? {}; } catch (e) {}
+	const mesh_serials = [];
 	for (let serial in serials) {
+		const node = filter(topology?.nodes ?? [], (n) => uc(n.detail?.serial_number ?? '') == serial)[0];
+		if (zte.available && node?.detail?.vendor == 'ZTEG' &&
+		    (node.detail.model == 'G1612' || filter(zte.routers ?? [], (r) => r.serial == serial)[0])) {
+			push(mesh_serials, serial);
+			continue;
+		}
 		const result = stage_device(uci, topology, profiles, serial);
 		if (result.error == 'save_failed') {
 			uci.revert('fttr');
@@ -289,6 +302,12 @@ function stage_and_start(uci, bus, serials) {
 				results[serial] = { error: 'sync_failed', saved: true };
 			}
 		}
+	}
+	if (length(mesh_serials)) {
+		let mesh;
+		try { mesh = bus.call('fttr.zte-mesh', 'apply_all', { serials: mesh_serials }); } catch (e) {}
+		for (let serial in mesh_serials)
+			results[serial] = mesh?.results?.[serial] ?? { error: mesh?.error ?? 'zte_mesh_sync_failed' };
 	}
 	return { results };
 }

@@ -1,0 +1,66 @@
+#!/bin/sh
+# Follow the host LAN BSS profiles; never write /etc/config/wireless or optical state.
+set -u
+get() { uci -q get "$1" 2>/dev/null || true; }
+fail() { logger -t fttr-zte-mesh "$1"; return 1; }
+load_band() {
+ local section="$1" device
+ device=$(get "wireless.$section.device")
+ [ "$(get "wireless.$section.mode")" = ap ] || return 1
+ case " $(get "wireless.$section.network") " in *' lan '*) ;; *) return 1 ;; esac
+ SSID=$(get "wireless.$section.ssid")
+ SECURITY=$(get "wireless.$section.encryption"); SECURITY=${SECURITY%%+*}
+ KEY=$(get "wireless.$section.key")
+ HIDDEN=$(get "wireless.$section.hidden"); HIDDEN=${HIDDEN:-0}
+ ENABLED=1
+ [ "$(get "wireless.$section.disabled")" != 1 ] && [ "$(get "wireless.$device.disabled")" != 1 ] || ENABLED=0
+ [ ${#SSID} -ge 1 ] && [ ${#SSID} -le 31 ] || return 1
+ case "$SSID" in *[![:print:]]*) return 1 ;; esac
+ case "$SECURITY" in
+ none) KEY=unused-open-profile ;; # Runtime requires a key-shaped field; BeaconType=0 uses no PSK.
+ psk2|psk-mixed|sae|sae-mixed)
+  [ ${#KEY} -ge 8 ] && [ ${#KEY} -le 63 ] || return 1
+  case "$KEY" in *[![:print:]]*) return 1 ;; esac ;;
+ *) return 1 ;;
+ esac
+ case "$HIDDEN" in 0|1) ;; *) return 1 ;; esac
+}
+set_option() {
+ [ "$(get "zte_mesh.main.$1")" = "$2" ] && return 0
+ uci set "zte_mesh.main.$1=$2" || return 1
+ CHANGED=1
+}
+find_band() {
+ local wanted="$1" section device band
+ for section in $(uci -q show wireless | sed -n 's/^wireless\.\([^=]*\)=wifi-iface$/\1/p'); do
+  [ "$(get "wireless.$section.mode")" = ap ] || continue
+  case " $(get "wireless.$section.network") " in *' lan '*) ;; *) continue ;; esac
+  device=$(get "wireless.$section.device")
+  band=$(get "wireless.$device.band")
+  [ -n "$band" ] || case "$(get "wireless.$device.hwmode")" in *a) band=5g ;; *b|*g) band=2g ;; esac
+  if [ "$band" = "$wanted" ]; then load_band "$section"; return $?; fi
+ done
+ return 1
+}
+sync_once() {
+ [ "$(get fttr_zte_mesh.main.enabled)" = 1 ] || return 0
+ [ "$(get fttr_zte_mesh.main.follow_root)" = 1 ] || return 0
+ find_band 2g || { fail '2.4 GHz profile unsupported; Mesh profile retained'; return 1; }
+ S0=$SSID K0=$KEY E0=$ENABLED H0=$HIDDEN C0=$SECURITY
+ find_band 5g || { fail '5 GHz profile unsupported; Mesh profile retained'; return 1; }
+ CHANGED=0
+ set_option wifi_dual_band_sync 0 || return 1
+ set_option wifi_24g_ssid "$S0" && set_option wifi_24g_key "$K0" && set_option wifi_24g_security "$C0" && set_option wifi_24g_hidden "$H0" && set_option wifi_24g_enabled "$E0" || return 1
+ set_option wifi_5g_ssid "$SSID" && set_option wifi_5g_key "$KEY" && set_option wifi_5g_security "$SECURITY" && set_option wifi_5g_hidden "$HIDDEN" && set_option wifi_5g_enabled "$ENABLED" || return 1
+ [ "$CHANGED" = 1 ] || return 0
+ uci commit zte_mesh || return 1
+ chmod 600 /etc/config/zte_mesh
+ logger -t fttr-zte-mesh 'LAN Wi-Fi profile changed; renewing ZTE Mesh configuration'
+ [ "${NO_RESTART:-0}" = 1 ] || /etc/init.d/zte-mesh restart
+}
+case "${1:---once}" in
+ --once) sync_once ;;
+ --prepare) NO_RESTART=1; sync_once ;;
+ --daemon) while :; do sync_once; sleep 30; done ;;
+ *) exit 2 ;;
+esac
