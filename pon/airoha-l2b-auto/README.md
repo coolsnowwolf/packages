@@ -97,8 +97,12 @@ remained in O5 while their data carriers and management IP connectivity did not
 recover; identity collection retried and no native hardware hits were observed.
 The feature was disabled and the original module setup restored for recovery.
 An original-configuration reboot still showed O5 with failed OMCI identity reads,
-so L2B causation is not established. Child power-cycle recovery is pending.
-This is **not a successful FTTR end-to-end validation**. The PR remains draft
+so L2B causation is not established. Both child ONUs recovered after a child
+power cycle with native L2B disabled: identity verified, data carriers up,
+management IPs reachable, and both operational BSS names matched root profiles.
+The restored live PPE module then had nonzero references; manual activation was
+correctly refused. No force-unload was performed. Native L2B remains disabled.
+This is **not a successful L2B end-to-end validation**. The PR remains draft
 pending isolation of this issue and a clean traffic/isolation test. In particular,
 do not enable reload_on_start in an unattended FTTR installation based on the
 engine readiness check alone.

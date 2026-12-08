@@ -104,15 +104,10 @@ compatible_macs() {
     done
 }
 activate() {
-    [ "$(cfg reload_on_start)" = 1 ] || { msg 'reload_on_start is disabled'; return 1; }
     # Only this explicit action reloads the forwarding module. The background
     # reconciler never reloads it on each network event.
-    if [ -x /usr/libexec/airoha-l2b-prepare-mesh ]; then
-        /usr/libexec/airoha-l2b-prepare-mesh || return 1
-    fi
     want=$(plan)
     [ -n "$want" ] || { msg 'no tagged VLAN profiles selected'; return 1; }
-    compatible_macs || return 1
     current=$(cat "$PARAM" | normalize | csv)
     health=$(engine_status)
     if [ "$current" = "$want" ] && echo "$health" | grep -q 'admission=1' &&
@@ -120,6 +115,10 @@ activate() {
     [ "$(cat "${PARAM%/parameters/*}/refcnt")" = 0 ] || {
         msg 'PPE module is in use; refusing reload'; return 1;
     }
+    if [ -x /usr/libexec/airoha-l2b-prepare-mesh ]; then
+        /usr/libexec/airoha-l2b-prepare-mesh || return 1
+    fi
+    compatible_macs || return 1
     rmmod an7581_bsp_ppe || return 1
     if insmod "/lib/modules/$(uname -r)/an7581-bsp-ppe.ko" "bridge_l2b_vids=$want"; then
         health=$(engine_status)

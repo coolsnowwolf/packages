@@ -170,6 +170,17 @@ class Profiles(unittest.TestCase):
         self.assertEqual(self.param.read_text(), "10\n")
         self.assertEqual(self.modules.read_text(), "an7581-bsp-ppe usb_offload=1\n")
 
+    def test_busy_module_refuses_manual_activation(self):
+        self.cfg("auto", "0")
+        self.cfg("vids", "46")
+        (self.param.parent.parent / "refcnt").write_text("2")
+        r = subprocess.run(["sh", str(SCRIPT), "activate"], env=self.env,
+                           capture_output=True, text=True)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("PPE module is in use", r.stderr)
+        self.assertEqual(self.param.read_text(), "10\n")
+        self.assertEqual(self.modules.read_text(), "an7581-bsp-ppe usb_offload=1\n")
+
     def test_missing_driver(self):
         self.param.unlink()
         self.run_script(ok=False)
