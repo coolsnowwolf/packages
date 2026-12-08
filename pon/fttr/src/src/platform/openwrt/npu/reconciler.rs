@@ -366,11 +366,22 @@ impl Admission {
         }
     }
 
+    fn legacy_routed_only(&self) -> bool {
+        self.model == NpuAdmissionModel::PortMask
+            && !self.directions_path.exists()
+            && text(self.path.with_file_name("legacy_routed_offload"))
+                .is_ok_and(|value| value == "Y")
+    }
+
     pub fn set_directions(&self, mask: u8) -> io::Result<()> {
         let mask = if self.stopped { 0 } else { mask };
         let path = self.directions_path.as_path();
         if !path.try_exists()? {
             if self.model == NpuAdmissionModel::PortMask {
+                // The 5.4 callback installs both directions in one operation.
+                if mask == 3 && self.legacy_routed_only() {
+                    return Ok(());
+                }
                 let routed = self.path.with_file_name("routed_offload_mask");
                 if routed.try_exists()? && text(&routed)? != "0" {
                     fs::write(routed, "0\n")?;
@@ -599,7 +610,13 @@ pub async fn reconcile(
         }
     }
 
-    let policy = Policy::load()?;
+    let mut policy = Policy::load()?;
+    if admission.lock().unwrap().legacy_routed_only() {
+        let routed = policy.wan_upstream && policy.wan_downstream;
+        policy.wan_upstream = routed;
+        policy.wan_downstream = routed;
+        policy.onu_bridge = false;
+    }
     if policy_files(Path::new("/etc/config"), Path::new("/tmp/.uci"))? != files {
         admission.lock().unwrap().withdraw()?;
         *state = Reconciler::default();
