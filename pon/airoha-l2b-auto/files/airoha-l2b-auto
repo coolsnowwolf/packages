@@ -6,12 +6,12 @@ SYS=${L2B_SYS:-/sys}
 PROC=${L2B_PROC:-/proc}
 STATE=${L2B_STATE:-/var/run/airoha-l2b-auto}
 PARAM="$SYS/module/an7581_bsp_ppe/parameters/bridge_l2b_vids"
-MODULES=${L2B_MODULES:-/etc/modules.d/60-airoha-an7581-ppe}
+MODULES=${L2B_MODULES:-/etc/airoha-l2b.modules}
 msg() { echo "airoha-l2b-auto: $*" >&2; }
 cfg() { uci -q get "airoha_l2b.main.$1" 2>/dev/null || true; }
 normalize() {
     checked=$(awk 'BEGIN { RS="[ ,\t\n]+" } NF {
-        if ($0 !~ /^[0-9]+$/ || $0+0 > 4094) { bad=1; next }
+        if ($0 !~ /^[0-9]+$/ || $0+0 < 1 || $0+0 > 4094) { bad=1; next }
         print $0+0
     } END { if (bad) exit 1 }') || return 1
     printf '%s\n' "$checked" | sed '/^$/d' | sort -nu
@@ -44,7 +44,6 @@ discover() {
                 END {for(v in count) if(count[v]>=2) print v}
             '
         else
-            echo 0
             # VLAN upper devices on this bridge reveal tagged networks that can
             # traverse its ports. Do not infer VIDs from interface name suffixes.
             awk -F '|' -v parent="$name" '
@@ -60,7 +59,7 @@ plan() {
     raw=
     if [ "$auto" != 0 ]; then raw=$(discover) || return 1; fi
     raw="$raw $(cfg vids)"
-    values=$(printf '%s\n' "$raw" | normalize) || { msg 'invalid VLAN (expected 0..4094)'; return 1; }
+    values=$(printf '%s\n' "$raw" | normalize) || { msg 'invalid VLAN (expected 1..4094)'; return 1; }
     exclude=$(printf '%s\n' "$(cfg exclude)" | normalize) || return 1
     result=
     count=0
@@ -80,14 +79,74 @@ write_verified() {
     actual=$(cat "$PARAM" | normalize | csv)
     [ "$actual" = "$1" ]
 }
+engine_status() {
+    for f in "$SYS"/bus/platform/drivers/an7581-bsp-ppe/*/status; do
+        [ -r "$f" ] || continue
+        cat "$f"
+        return
+    done
+}
+compatible_macs() {
+    prefix=
+    for n in "$SYS"/class/net/*; do
+        [ "$(cat "$n/type" 2>/dev/null || true)" = 1 ] || continue
+        flags=$(cat "$n/flags")
+        [ $((flags & 1)) = 1 ] || continue
+        mac=$(cat "$n/address")
+        [ "$mac" != 00:00:00:00:00:00 ] || continue
+        first=${mac%%:*}
+        [ $((0x$first & 1)) = 0 ] || continue
+        oui=$(echo "$mac" | cut -d: -f1-3)
+        [ -n "$prefix" ] || prefix=$oui
+        [ "$prefix" = "$oui" ] || {
+            msg "incompatible local MAC prefix on ${n##*/}; native L2B refused"; return 1;
+        }
+    done
+}
+activate() {
+    [ "$(cfg reload_on_start)" = 1 ] || { msg 'reload_on_start is disabled'; return 1; }
+    # Only this explicit action reloads the forwarding module. The background
+    # reconciler never reloads it on each network event.
+    if [ -x /usr/libexec/airoha-l2b-prepare-mesh ]; then
+        /usr/libexec/airoha-l2b-prepare-mesh || return 1
+    fi
+    want=$(plan)
+    [ -n "$want" ] || { msg 'no tagged VLAN profiles selected'; return 1; }
+    compatible_macs || return 1
+    current=$(cat "$PARAM" | normalize | csv)
+    health=$(engine_status)
+    if [ "$current" = "$want" ] && echo "$health" | grep -q 'admission=1' &&
+       echo "$health" | grep -q 'native_l2b=1'; then return 0; fi
+    [ "$(cat "${PARAM%/parameters/*}/refcnt")" = 0 ] || {
+        msg 'PPE module is in use; refusing reload'; return 1;
+    }
+    rmmod an7581_bsp_ppe || return 1
+    if insmod "/lib/modules/$(uname -r)/an7581-bsp-ppe.ko" "bridge_l2b_vids=$want"; then
+        health=$(engine_status)
+        if echo "$health" | grep -q 'admission=1' &&
+           echo "$health" | grep -q 'native_l2b=1'; then
+            msg 'native L2B engine is active'; return 0
+        fi
+    fi
+    # init_module success does not imply successful platform-driver probing.
+    rmmod an7581_bsp_ppe || return 1
+    if [ -n "$current" ]; then
+        insmod "/lib/modules/$(uname -r)/an7581-bsp-ppe.ko" "bridge_l2b_vids=$current"
+    else
+        insmod "/lib/modules/$(uname -r)/an7581-bsp-ppe.ko"
+    fi
+    msg 'native L2B activation failed; previous module parameters restored'
+    return 1
+}
 runtime_writable() {
     # root's test -w may succeed even for sysfs 0444 with no store callback.
     ls -l "$PARAM" | awk '{exit !($1 ~ /w/)}'
 }
 stage_boot() {
-    [ -f "$MODULES" ] || { msg "module autoload file missing: $MODULES"; return 1; }
-    # Preserve all unrelated module arguments and lines; require exactly one
-    # known driver entry. Atomic rename also avoids partial boot configuration.
+    input="$MODULES"
+    [ -f "$input" ] || input=/dev/null
+    # Preserve unrelated module arguments and lines; allow at most one
+    # known driver entry, appending it when absent. Atomic rename also avoids partial boot configuration.
     generated=$(awk -v value="$1" '
         $1=="an7581-bsp-ppe" || $1=="an7581_bsp_ppe" {
             count++; line=$1
@@ -96,10 +155,16 @@ stage_boot() {
             print line; next
         }
         { print }
-        END {if(count!=1) exit 1}
-    ' "$MODULES") || { msg 'ambiguous module autoload file; unchanged'; return 1; }
-    [ "$generated" != "$(cat "$MODULES")" ] || return 0
-    [ -f "$STATE/modules-before" ] || cp "$MODULES" "$STATE/modules-before"
+        END {
+            if(count>1) exit 1
+            if(count==0) print "an7581-bsp-ppe" (value!="" ? " bridge_l2b_vids=" value : "")
+        }
+    ' "$input") || { msg 'ambiguous module autoload file; unchanged'; return 1; }
+    [ "$generated" != "$(cat "$input")" ] || return 0
+    if [ ! -f "$STATE/modules-before" ] && [ ! -f "$STATE/modules-absent" ]; then
+        if [ -f "$MODULES" ]; then cp "$MODULES" "$STATE/modules-before"
+        else touch "$STATE/modules-absent"; fi
+    fi
     temp=$(mktemp "${MODULES}.XXXXXX")
     printf '%s\n' "$generated" > "$temp"
     chmod 644 "$temp"
@@ -112,8 +177,9 @@ restore() {
         cmp -s "$MODULES" "$STATE/modules-last" || {
             msg 'autoload file changed by another writer; refusing restore'; return 1;
         }
-        cp "$STATE/modules-before" "$MODULES"
-        rm -f "$STATE/modules-before" "$STATE/modules-last"
+        if [ -f "$STATE/modules-absent" ]; then rm -f "$MODULES"
+        else cp "$STATE/modules-before" "$MODULES"; fi
+        rm -f "$STATE/modules-before" "$STATE/modules-last" "$STATE/modules-absent"
         msg 'previous module autoload configuration restored'
     fi
     [ -f "$STATE/before" ] && [ -f "$STATE/last" ] || return 0
@@ -133,8 +199,15 @@ case "$action" in
         echo "bridge_offload=$(cat "${PARAM%/*}/bridge_offload" 2>/dev/null || echo unavailable)"
         wanted=$(plan) || exit 1
         echo "planned=$wanted"
-        if [ "$(cat "$PARAM" | normalize | csv)" = "$wanted" ]; then
-            echo "state=active-profile-match"
+        if [ "$(cfg enabled)" != 1 ]; then
+            echo "state=disabled"
+        elif [ "$(cat "$PARAM" | normalize | csv)" = "$wanted" ]; then
+            health=$(engine_status)
+            if echo "$health" | grep -q 'admission=1' && echo "$health" | grep -q 'native_l2b=1'; then
+                echo "state=active"
+            else
+                echo "state=profiles-match-engine-not-active"
+            fi
         elif runtime_writable; then
             echo "state=pending-apply"
         else
@@ -142,8 +215,8 @@ case "$action" in
         fi
         echo "boot_entry=$(cat "$MODULES" 2>/dev/null || true)"
         exit ;;
-    apply|restore) ;;
-    *) msg 'usage: airoha-l2b-auto {plan|status|apply|restore}'; exit 2 ;;
+    apply|restore|activate) ;;
+    *) msg 'usage: airoha-l2b-auto {plan|status|apply|activate|restore}'; exit 2 ;;
 esac
 mkdir -p "$STATE"
 exec 9>"$STATE/lock"
@@ -151,7 +224,9 @@ flock -x 9
 [ "$action" != restore ] || { restore; exit; }
 [ "$(cfg enabled)" = 1 ] || exit 0
 [ -r "$PARAM" ] || { msg 'driver parameter unavailable'; exit 1; }
+[ "$action" != activate ] || { activate; exit; }
 want=$(plan)
+[ -z "$want" ] || compatible_macs
 stage_boot "$want"
 if ! runtime_writable; then exit 0; fi
 current=$(cat "$PARAM" | normalize | csv)

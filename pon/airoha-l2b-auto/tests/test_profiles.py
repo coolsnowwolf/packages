@@ -64,7 +64,7 @@ class Profiles(unittest.TestCase):
     def test_untagged_and_upper_vlan(self):
         self.bridge()
         self.vlans.write_text("anything | 46 | br-test\nanything-else | 47 | br-test\nwan | 12 | wan0\n")
-        self.assertEqual(self.run_script(), "0,46,47")
+        self.assertEqual(self.run_script(), "46,47")
 
     def test_filtering_shared_only_and_ranges(self):
         self.bridge(filtering=1)
@@ -78,7 +78,7 @@ class Profiles(unittest.TestCase):
         self.assertEqual(self.param.read_text(), "10\n")
 
     def test_invalid_rejected(self):
-        for value in ("4095", "-1", "47x", "2 65535"):
+        for value in ("0", "4095", "-1", "47x", "2 65535"):
             self.cfg("vids", value)
             self.run_script("apply", ok=False)
             self.assertEqual(self.param.read_text(), "10\n")
@@ -86,7 +86,7 @@ class Profiles(unittest.TestCase):
     def test_manual_exclude_dedup(self):
         self.bridge()
         self.cfg("vids", "47 47 48")
-        self.cfg("exclude", "0 48")
+        self.cfg("exclude", "48")
         self.assertEqual(self.run_script(), "47")
 
     def test_single_port_and_scope(self):
@@ -97,14 +97,16 @@ class Profiles(unittest.TestCase):
 
     def test_apply_idempotent_restore(self):
         self.bridge()
+        self.cfg("vids", "46")
         self.run_script("apply")
-        self.assertEqual(self.param.read_text(), "0\n")
+        self.assertEqual(self.param.read_text(), "46\n")
         self.run_script("apply")
         self.run_script("restore")
         self.assertEqual(self.param.read_text(), "10\n")
 
     def test_restore_refuses_other_writer(self):
         self.bridge()
+        self.cfg("vids", "46")
         self.run_script("apply")
         self.param.write_text("11\n")
         self.run_script("restore", ok=False)
@@ -117,21 +119,56 @@ class Profiles(unittest.TestCase):
 
     def test_readonly_stages_without_runtime_write(self):
         self.bridge()
+        self.cfg("vids", "46")
         self.param.chmod(0o444)
         self.run_script("apply")
         self.assertEqual(self.param.read_text(), "10\n")
         self.assertEqual(self.modules.read_text(),
-                         "an7581-bsp-ppe usb_offload=1 bridge_l2b_vids=0\n")
+                         "an7581-bsp-ppe usb_offload=1 bridge_l2b_vids=46\n")
         self.assertIn("pending-driver-reload-or-reboot", self.run_script("status"))
         self.run_script("restore")
         self.assertEqual(self.modules.read_text(), "an7581-bsp-ppe usb_offload=1\n")
 
     def test_autoload_external_writer_preserved(self):
         self.bridge()
+        self.cfg("vids", "46")
         self.run_script("apply")
         self.modules.write_text("an7581-bsp-ppe usb_offload=0\n")
         self.run_script("restore", ok=False)
         self.assertIn("usb_offload=0", self.modules.read_text())
+
+    def test_missing_owned_autoload_created_and_removed(self):
+        self.bridge()
+        self.cfg("vids", "46")
+        self.modules.unlink()
+        self.param.chmod(0o444)
+        self.run_script("apply")
+        self.assertEqual(self.modules.read_text(), "an7581-bsp-ppe bridge_l2b_vids=46\n")
+        self.run_script("restore")
+        self.assertFalse(self.modules.exists())
+
+    def test_profiles_match_does_not_claim_engine_active(self):
+        self.cfg("auto", "0")
+        self.cfg("vids", "10")
+        self.assertIn("profiles-match-engine-not-active", self.run_script("status"))
+        driver = self.root / "sys/bus/platform/drivers/an7581-bsp-ppe/device"
+        driver.mkdir(parents=True)
+        (driver / "status").write_text("initialized=1 admission=1 failed=0\nnative_l2b=1\n")
+        self.assertIn("state=active\n", self.run_script("status"))
+
+    def test_incompatible_mac_prefix_blocks_staging(self):
+        self.bridge()
+        self.cfg("vids", "46")
+        for name, mac in (("lan2", "00:11:22:33:44:55"),
+                          ("zmesh0", "02:00:00:00:19:0a")):
+            n = self.root / "sys/class/net" / name
+            n.mkdir()
+            (n / "type").write_text("1")
+            (n / "flags").write_text("0x1003")
+            (n / "address").write_text(mac)
+        self.run_script("apply", ok=False)
+        self.assertEqual(self.param.read_text(), "10\n")
+        self.assertEqual(self.modules.read_text(), "an7581-bsp-ppe usb_offload=1\n")
 
     def test_missing_driver(self):
         self.param.unlink()

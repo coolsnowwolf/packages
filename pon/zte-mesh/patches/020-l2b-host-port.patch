@@ -1,0 +1,7 @@
+--- a/openwrt/zte-mesh/files/attach
++++ b/openwrt/zte-mesh/files/attach
+@@ -16,0 +17,4 @@
++		if [ -x /usr/libexec/airoha-l2b-prepare-mesh ]; then
++			/usr/libexec/airoha-l2b-prepare-mesh || { sleep 1; continue; }
++		fi
++

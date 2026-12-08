@@ -1,0 +1,27 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+# Opt-in adjustment of the controller's host veth only; never physical ports.
+set -eu
+[ "$(uci -q get airoha_l2b.main.enabled)" = 1 ] || exit 0
+mac=$(uci -q get airoha_l2b.main.mesh_port_mac || true)
+[ -n "$mac" ] || exit 0
+echo "$mac" | grep -Eq '^([0-9a-f]{2}:){5}[0-9a-f]{2}$' || exit 1
+first=${mac%%:*}
+[ $((0x$first & 1)) = 0 ] && [ "$mac" != 00:00:00:00:00:00 ] || exit 1
+[ -d /sys/class/net/zmesh0 ] || exit 0
+[ "$(cat /sys/class/net/zmesh0/address)" != "$mac" ] || exit 0
+prefix=$(cat /sys/class/net/br-lan/address | cut -d: -f1-3)
+[ "$(echo "$mac" | cut -d: -f1-3)" = "$prefix" ] || exit 1
+for n in /sys/class/net/*; do
+    [ "${n##*/}" = zmesh0 ] && continue
+    [ "$(cat "$n/address")" != "$mac" ] || exit 1
+done
+# Restore the previous MAC if setting the requested address fails.
+old=$(cat /sys/class/net/zmesh0/address)
+ip link set dev zmesh0 down
+if ! ip link set dev zmesh0 address "$mac"; then
+    ip link set dev zmesh0 address "$old" || true
+    ip link set dev zmesh0 up
+    exit 1
+fi
+ip link set dev zmesh0 up
