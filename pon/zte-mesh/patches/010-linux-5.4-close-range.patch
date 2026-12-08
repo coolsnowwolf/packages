@@ -1,0 +1,114 @@
+diff --git a/ns-run.c b/ns-run.c
+index d1179db..89b81d5 100644
+--- a/ns-run.c
++++ b/ns-run.c
+@@ -1,7 +1,9 @@
+ /* Isolated DB experiment launcher. Failure never falls back to the host. */
+ #define _GNU_SOURCE
++#include <dirent.h>
+ #include <errno.h>
+ #include <fcntl.h>
++#include <limits.h>
+ #include <linux/capability.h>
+ #include <sched.h>
+ #include <signal.h>
+@@ -26,6 +28,9 @@ extern int controller_private_network_service(int host_net);
+ #define SERVICE_ROOT "/usr/lib/zte-mesh/root" /* test builds may override with -DSERVICE_ROOT */
+ #endif
+ #define SERVICE_STATE "/run/zte-mesh"
++#ifndef SERVICE_HOST_STATE
++#define SERVICE_HOST_STATE SERVICE_STATE
++#endif
+ static volatile sig_atomic_t stop_requested;
+ static int emulated_lab;
+ static void request_stop(int signal_number)
+@@ -40,6 +45,46 @@ static void fail(const char *operation)
+     _exit(80);
+ }
+
++/* Close every inherited descriptor before chroot, including high-numbered
++ * descriptors. Linux 5.4 lacks close_range, so enumerate the live fd table.
++ */
++static void close_inherited_fds(void)
++{
++    if (!syscall(SYS_close_range, 3U, ~0U, 0U))
++        return;
++    if (errno != ENOSYS)
++        fail("close-inherited-fds");
++
++    DIR *descriptors = opendir("/proc/self/fd");
++    if (!descriptors)
++        fail("open-inherited-fds");
++    int directory_fd = dirfd(descriptors);
++    if (directory_fd < 0)
++        fail("open-inherited-fds");
++    for (;;) {
++        errno = 0;
++        struct dirent *entry = readdir(descriptors);
++        if (!entry) {
++            if (errno)
++                fail("read-inherited-fds");
++            break;
++        }
++        if (entry->d_name[0] == '.')
++            continue;
++        char *end;
++        long fd = strtol(entry->d_name, &end, 10);
++        if (errno || *end || fd < 0 || fd > INT_MAX) {
++            errno = EINVAL;
++            fail("read-inherited-fds");
++        }
++        if (fd > STDERR_FILENO && fd != directory_fd && close((int)fd) &&
++            errno != EINTR && errno != EBADF)
++            fail("close-inherited-fds");
++    }
++    if (closedir(descriptors))
++        fail("close-inherited-fds");
++}
++
+ /* The factory rootfs keeps the usual absolute links: /var/tmp, /var/run and
+  * /var/log all point at /tmp. mount(2) resolves the final component, so a tmpfs
+  * "on <root>/var/tmp" would land on the HOST /tmp instead of inside the sandbox.
+@@ -123,7 +168,7 @@ static void isolate(const char *root, char **command)
+          * observation needs it too: the daemon binds its OSS socket there. */
+         if (snprintf(path, sizeof(path), "%s" SERVICE_STATE, root) >= (int)sizeof(path))
+             stage = 1, errno = ENAMETOOLONG;
+-        else if (lstat(SERVICE_STATE, &source))
++        else if (lstat(SERVICE_HOST_STATE, &source))
+             stage = 1;
+         else if (!S_ISDIR(source.st_mode) || source.st_uid != 0 || (source.st_mode & 022))
+             stage = 2, errno = EINVAL;
+@@ -134,11 +179,11 @@ static void isolate(const char *root, char **command)
+              * says which of the three conditions lost, because "EINVAL" alone
+              * cannot distinguish a symlinked /run from a missing directory. */
+             fprintf(stderr, "ZTE_DB_SANDBOX exchange-detail stage=%d host=%s mode=%03o uid=%u sandbox=%s errno=%d\n",
+-                    stage, SERVICE_STATE, (unsigned)(source.st_mode & 07777), (unsigned)source.st_uid, path, errno);
++                    stage, SERVICE_HOST_STATE, (unsigned)(source.st_mode & 07777), (unsigned)source.st_uid, path, errno);
+             errno = EINVAL;
+             fail("service-exchange-directory");
+         }
+-        if (mount(SERVICE_STATE, path, NULL, MS_BIND, NULL) ||
++        if (mount(SERVICE_HOST_STATE, path, NULL, MS_BIND, NULL) ||
+             mount(NULL, path, NULL, MS_BIND | MS_REMOUNT | MS_NOSUID | MS_NODEV | MS_NOEXEC, NULL))
+             fail("service-exchange-bind");
+     }
+@@ -158,6 +203,7 @@ static void isolate(const char *root, char **command)
+             mount(NULL, path, NULL, MS_BIND | MS_REMOUNT | MS_RDONLY | MS_NOSUID | MS_NOEXEC, NULL))
+             fail("readonly-random-bind");
+     }
++    close_inherited_fds();
+     if (chdir(root) || chroot(".") || chdir("/"))
+         fail("chroot");
+     /* A software-emulated run (qemu-user on x86_64, tools/lab/) cannot live inside
+@@ -180,11 +226,6 @@ static void isolate(const char *root, char **command)
+     caps[0].permitted = caps[0].effective;
+     if (syscall(SYS_capset, &header, caps) || prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0))
+         fail("capabilities");
+-    /* Existing FDs must not provide an escape to a host directory/device,
+-     * including descriptors >=1024. COMPAT target supports close_range.
+-     */
+-    if (syscall(SYS_close_range, 3U, ~0U, 0U))
+-        fail("close-inherited-fds");
+     {
+         /* Captured before clearenv() wipes the inherited environment. Only this one
+          * named pair survives into the sandbox, and only for the live service: a

@@ -1,0 +1,8 @@
+#!/bin/sh
+# No device-supplied data is evaluated or passed to a shell.
+set -eu
+[ "$(uci -q get fttr_zte_mesh.main.enabled)" = 1 ] || exit 1
+[ "$(uci -q get fttr_zte_mesh.main.follow_root)" = 1 ] || exit 1
+[ "$(uci -q get zte_mesh.main.enabled)" = 1 ] || exit 1
+/usr/libexec/fttr-zte-mesh/follow-root --prepare
+/etc/init.d/zte-mesh restart
