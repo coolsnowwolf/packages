@@ -1,0 +1,41 @@
+--- a/enroller.c
++++ b/enroller.c
+@@ -39,0 +40 @@
++#include "enroller-filter.h"
+@@ -254 +255,2 @@
+-     * by ethertype is therefore done here, not by the kernel. */
++     * by ethertype uses a socket BPF filter, preserving the pre-bridge tap
++     * without copying unrelated LAN traffic into the enrollment process. */
+@@ -258,0 +261,6 @@
++        return 1;
++    }
++    if (mesh_search_filter(fd)) {
++        fprintf(stderr, "enroller: packet filter failed errno=%d\n", errno);
++        close(fd);
++        promiscuous(name, was_promiscuous, NULL);
+--- /dev/null
++++ b/enroller-filter.h
+@@ -0,0 +1,23 @@
++/* SPDX-License-Identifier: GPL-2.0-only */
++#ifndef ENROLLER_FILTER_H
++#define ENROLLER_FILTER_H
++#include <linux/filter.h>
++#include <sys/socket.h>
++static int mesh_search_filter(int fd)
++{
++    /* The existing parser accepts untagged 1905 frames only. Preserve exactly
++     * that receive set, including outgoing responses and complete frame data.
++     * Keep ETH_P_ALL: protocol-only sockets on bridge ports miss ingress frames.
++     * Short packets are rejected by the kernel's absolute-load bounds check. */
++    struct sock_filter code[] = {
++        BPF_STMT(BPF_LD | BPF_H | BPF_ABS, 12),
++        BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, 0x893a, 0, 1),
++        BPF_STMT(BPF_RET | BPF_K, 0xffffffffU),
++        BPF_STMT(BPF_RET | BPF_K, 0),
++    };
++    struct sock_fprog program = {
++        .len = sizeof(code) / sizeof(code[0]), .filter = code
++    };
++    return setsockopt(fd, SOL_SOCKET, SO_ATTACH_FILTER, &program, sizeof(program));
++}
++#endif
