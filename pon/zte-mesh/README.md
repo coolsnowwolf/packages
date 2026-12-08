@@ -18,3 +18,10 @@ to see `/run/zte-mesh`. Host init/rpcd helpers use the host path.
 There is no default SSID or password and the service is disabled by default.
 `fttr-zte-mesh` provides explicit opt-in LAN profile following and FTTR setup
 integration. See its README for enabling and validation instructions.
+
+The enrollment helper retains its pre-bridge ETH_P_ALL tap but attaches an
+EtherType socket filter before reading packets. Only untagged IEEE 1905 frames
+reach userspace, matching the existing parser's accepted receive set. This
+avoids waking and copying ordinary LAN traffic into mesh-search during downloads.
+Filter attachment failure is fatal and restores the original promiscuous state.
+See `tests/` for the regression test using actual Linux kernel socket filtering.
