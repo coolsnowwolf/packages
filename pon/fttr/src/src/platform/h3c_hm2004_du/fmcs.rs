@@ -161,16 +161,19 @@ fn update_gpon_control(
     mut write: impl FnMut(u32) -> io::Result<()>,
 ) -> io::Result<u32> {
     let before = read()?;
-    let target = (before & !(GPON_TX | GPON_FEC))
+    let controlled = GPON_TX | GPON_FEC;
+    let target = (before & !controlled)
         | if tx { GPON_TX } else { 0 }
         | if fec { GPON_FEC } else { 0 };
     if before != target {
         write(target)?;
     }
     let actual = read()?;
-    if actual != target {
+    // Only TX and FEC belong to this operation. Unrelated bits can change
+    // between reads even when both downstream settings are correct.
+    if (actual ^ target) & controlled != 0 {
         return Err(io::Error::other(format!(
-            "GPON control readback mismatch: wanted {target:#010x}, got {actual:#010x}"
+            "GPON control readback mismatch: wanted {target:#010x}, got {actual:#010x} (TX/FEC mask {controlled:#010x})"
         )));
     }
     Ok(actual)
@@ -1086,6 +1089,19 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn gpon_control_ignores_unrelated_bit_changes_between_reads() {
+        let mut reads = [0x03, 0x02].into_iter();
+        let actual = super::update_gpon_control(
+            true,
+            false,
+            || Ok(reads.next().unwrap()),
+            |_| panic!("TX and FEC already match"),
+        )
+        .unwrap();
+        assert_eq!(actual, 0x02);
     }
 
     #[test]
