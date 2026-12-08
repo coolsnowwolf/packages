@@ -1,0 +1,5 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+case "$ACTION" in
+    ifup|ifupdate|ifdown) /etc/init.d/airoha-l2b-auto reload ;;
+esac

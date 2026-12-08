@@ -1,0 +1,166 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+# Only selects native L2B profiles; bridge membership and firewall stay with netifd.
+set -eu
+SYS=${L2B_SYS:-/sys}
+PROC=${L2B_PROC:-/proc}
+STATE=${L2B_STATE:-/var/run/airoha-l2b-auto}
+PARAM="$SYS/module/an7581_bsp_ppe/parameters/bridge_l2b_vids"
+MODULES=${L2B_MODULES:-/etc/modules.d/60-airoha-an7581-ppe}
+msg() { echo "airoha-l2b-auto: $*" >&2; }
+cfg() { uci -q get "airoha_l2b.main.$1" 2>/dev/null || true; }
+normalize() {
+    checked=$(awk 'BEGIN { RS="[ ,\t\n]+" } NF {
+        if ($0 !~ /^[0-9]+$/ || $0+0 > 4094) { bad=1; next }
+        print $0+0
+    } END { if (bad) exit 1 }') || return 1
+    printf '%s\n' "$checked" | sed '/^$/d' | sort -nu
+}
+csv() { tr '\n' ',' | sed 's/,$//'; }
+discover() {
+    for b in "$SYS"/class/net/*; do
+        [ -d "$b/bridge" ] || continue
+        # Explicitly scoped bridges, or all actual Linux bridges by default.
+        name=${b##*/}
+        scope=$(cfg bridges)
+        case " $scope " in *" $name "*) ;; *) [ -z "$scope" ] || continue ;; esac
+        ports=0
+        for p in "$b"/brif/*; do [ ! -e "$p" ] || ports=$((ports + 1)); done
+        [ "$ports" -ge 2 ] || continue
+        if [ "$(cat "$b/bridge/vlan_filtering")" = 1 ]; then
+            # Collect only VIDs shared by at least two bridge member ports.
+            # Ignore self, since a bridge's local stack is not another bridge port.
+            table=$(bridge vlan show) || return 1
+            printf '%s\n' "$table" | awk -v members="$(ls "$b/brif" | tr '\n' ' ')" '
+                BEGIN { n=split(members,a," "); for(i=1;i<=n;i++) ok[a[i]]=1 }
+                NR==1 {next}
+                $1 !~ /^[0-9]/ {port=$1; vid=$2}
+                $1 ~ /^[0-9]/ {vid=$1}
+                ok[port] && vid ~ /^[0-9]+(-[0-9]+)?$/ {
+                    split(vid,r,"-"); end=(r[2]==""?r[1]:r[2]);
+                    for(v=r[1]+0;v<=end && v<=4094;v++)
+                        if(!seen[port,v]++) count[v]++
+                }
+                END {for(v in count) if(count[v]>=2) print v}
+            '
+        else
+            echo 0
+            # VLAN upper devices on this bridge reveal tagged networks that can
+            # traverse its ports. Do not infer VIDs from interface name suffixes.
+            awk -F '|' -v parent="$name" '
+                NF==3 {gsub(/[ \t]/,"",$2); gsub(/[ \t]/,"",$3);
+                if($3==parent && $2 ~ /^[0-9]+$/) print $2}
+            ' "$PROC/net/vlan/config"
+        fi
+    done
+}
+plan() {
+    [ -r "$PARAM" ] || { msg 'native L2B driver parameter unavailable'; return 1; }
+    auto=$(cfg auto)
+    raw=
+    if [ "$auto" != 0 ]; then raw=$(discover) || return 1; fi
+    raw="$raw $(cfg vids)"
+    values=$(printf '%s\n' "$raw" | normalize) || { msg 'invalid VLAN (expected 0..4094)'; return 1; }
+    exclude=$(printf '%s\n' "$(cfg exclude)" | normalize) || return 1
+    result=
+    count=0
+    for v in $values; do
+        case " $(echo "$exclude" | tr '\n' ' ') " in *" $v "*) continue ;; esac
+        result="${result}${result:+,}$v"
+        count=$((count+1))
+    done
+    # Verified kparam_array.max=5 in the supported QWRT 5.4.302 module.
+    [ "$count" -le 5 ] || { msg "$count profiles exceed driver limit 5; unchanged"; return 1; }
+    printf '%s\n' "$result"
+}
+write_verified() {
+    # Kernel array setters may reject an empty string after clearing num;
+    # always inspect readback, including when write(2) reports an error.
+    printf '%s\n' "$1" > "$PARAM" 2>/dev/null || true
+    actual=$(cat "$PARAM" | normalize | csv)
+    [ "$actual" = "$1" ]
+}
+runtime_writable() {
+    # root's test -w may succeed even for sysfs 0444 with no store callback.
+    ls -l "$PARAM" | awk '{exit !($1 ~ /w/)}'
+}
+stage_boot() {
+    [ -f "$MODULES" ] || { msg "module autoload file missing: $MODULES"; return 1; }
+    # Preserve all unrelated module arguments and lines; require exactly one
+    # known driver entry. Atomic rename also avoids partial boot configuration.
+    generated=$(awk -v value="$1" '
+        $1=="an7581-bsp-ppe" || $1=="an7581_bsp_ppe" {
+            count++; line=$1
+            for(i=2;i<=NF;i++) if($i !~ /^bridge_l2b_vids=/) line=line " " $i
+            if(value!="") line=line " bridge_l2b_vids=" value
+            print line; next
+        }
+        { print }
+        END {if(count!=1) exit 1}
+    ' "$MODULES") || { msg 'ambiguous module autoload file; unchanged'; return 1; }
+    [ "$generated" != "$(cat "$MODULES")" ] || return 0
+    [ -f "$STATE/modules-before" ] || cp "$MODULES" "$STATE/modules-before"
+    temp=$(mktemp "${MODULES}.XXXXXX")
+    printf '%s\n' "$generated" > "$temp"
+    chmod 644 "$temp"
+    mv "$temp" "$MODULES"
+    cp "$MODULES" "$STATE/modules-last"
+    msg "boot profiles staged: ${1:-none}"
+}
+restore() {
+    if [ -f "$STATE/modules-last" ]; then
+        cmp -s "$MODULES" "$STATE/modules-last" || {
+            msg 'autoload file changed by another writer; refusing restore'; return 1;
+        }
+        cp "$STATE/modules-before" "$MODULES"
+        rm -f "$STATE/modules-before" "$STATE/modules-last"
+        msg 'previous module autoload configuration restored'
+    fi
+    [ -f "$STATE/before" ] && [ -f "$STATE/last" ] || return 0
+    current=$(cat "$PARAM" | normalize | csv)
+    [ "$current" = "$(cat "$STATE/last")" ] || {
+        msg 'parameter changed by another writer; refusing to overwrite'; return 1;
+    }
+    write_verified "$(cat "$STATE/before")" || { msg 'restore readback failed'; return 1; }
+    rm -f "$STATE/before" "$STATE/last"
+    msg 'previous profiles restored'
+}
+action=${1:-status}
+case "$action" in
+    plan) plan; exit ;;
+    status)
+        echo "configured=$(cat "$PARAM" 2>/dev/null || echo unavailable)"
+        echo "bridge_offload=$(cat "${PARAM%/*}/bridge_offload" 2>/dev/null || echo unavailable)"
+        wanted=$(plan) || exit 1
+        echo "planned=$wanted"
+        if [ "$(cat "$PARAM" | normalize | csv)" = "$wanted" ]; then
+            echo "state=active-profile-match"
+        elif runtime_writable; then
+            echo "state=pending-apply"
+        else
+            echo "state=pending-driver-reload-or-reboot"
+        fi
+        echo "boot_entry=$(cat "$MODULES" 2>/dev/null || true)"
+        exit ;;
+    apply|restore) ;;
+    *) msg 'usage: airoha-l2b-auto {plan|status|apply|restore}'; exit 2 ;;
+esac
+mkdir -p "$STATE"
+exec 9>"$STATE/lock"
+flock -x 9
+[ "$action" != restore ] || { restore; exit; }
+[ "$(cfg enabled)" = 1 ] || exit 0
+[ -r "$PARAM" ] || { msg 'driver parameter unavailable'; exit 1; }
+want=$(plan)
+stage_boot "$want"
+if ! runtime_writable; then exit 0; fi
+current=$(cat "$PARAM" | normalize | csv)
+[ "$current" != "$want" ] || exit 0
+[ -f "$STATE/before" ] || printf '%s\n' "$current" > "$STATE/before"
+if ! write_verified "$want"; then
+    write_verified "$current" || msg 'rollback readback failed'
+    msg 'profile write/readback failed'; exit 1
+fi
+printf '%s\n' "$want" > "$STATE/last"
+msg "profiles set: ${want:-none}"
+logger -t airoha-l2b-auto "profiles set: ${want:-none}" || true
