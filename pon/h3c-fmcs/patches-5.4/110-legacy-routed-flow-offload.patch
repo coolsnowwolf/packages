@@ -1,0 +1,76 @@
+Subject: h3c-fmcs: resolve routed FTTR paths for QWRT 5.4
+
+Translate the logical ONU port into the lower Ethernet device and its
+FPGA transport VLAN for the legacy hardware flowtable callback.
+
+Signed-off-by: coolsnowwolf <coolsnowwolf@gmail.com>
+
+--- a/Makefile
++++ b/Makefile
+@@ -5,3 +5,8 @@
+ ifneq ($(shell grep -l '^int dev_fill_bridge_path' $(srctree)/include/linux/netdevice.h),)
+ ccflags-y += -DFMCS_FLOW_OFFLOAD
+ endif
++
++# QWRT 5.4 uses the legacy routed flowtable callback.
++ifneq ($(shell grep -l 'int.*(\*ndo_flow_offload_check)' $(srctree)/include/linux/netdevice.h),)
++ccflags-y += -DFMCS_LEGACY_ROUTED_OFFLOAD
++endif
+--- a/fmcs_netdev.c
++++ b/fmcs_netdev.c
+@@ -56,7 +56,7 @@
+ 
+ 	if (ret)
+ 		return ret;
+-#ifndef FMCS_FLOW_OFFLOAD
++#if !defined(FMCS_FLOW_OFFLOAD) && !defined(FMCS_LEGACY_ROUTED_OFFLOAD)
+ 	if (mask)
+ 		return -EOPNOTSUPP;
+ #endif
+@@ -699,6 +699,36 @@
+ 
+ #endif
+ 
++#ifdef FMCS_LEGACY_ROUTED_OFFLOAD
++static bool legacy_routed_offload = true;
++module_param(legacy_routed_offload, bool, 0444);
++MODULE_PARM_DESC(legacy_routed_offload, "Bidirectional legacy routed flow support");
++
++static int fmcs_fttr_flow_offload_check(struct flow_offload_hw_path *path)
++{
++	const struct net_device *dev = path->dev;
++	const struct fmcs_fttr_port_priv *port = netdev_priv(dev);
++	struct net_device *lower = rcu_dereference(port->priv->fttr_lower);
++
++	if (!(READ_ONCE(routed_offload_mask) & BIT(port->port_idx - 1)) ||
++	    !lower || !netif_running(dev) || !netif_carrier_ok(dev) ||
++	    !netif_running(lower) || !netif_carrier_ok(lower))
++		return -ENODEV;
++
++	/* The legacy path can describe only the FPGA transport tag. */
++	if (path->flags != FLOW_OFFLOAD_PATH_ETHERNET ||
++	    !lower->netdev_ops->ndo_flow_offload_check ||
++	    !lower->netdev_ops->ndo_flow_offload)
++		return -EOPNOTSUPP;
++
++	path->dev = lower;
++	path->flags |= FLOW_OFFLOAD_PATH_VLAN;
++	path->vlan_proto = htons(ETH_P_8021Q);
++	path->vlan_id = FMCS_PORT_TO_FPGA_VID(port->port_idx);
++	return lower->netdev_ops->ndo_flow_offload_check(path);
++}
++#endif
++
+ static const struct net_device_ops fmcs_omci_ops = {
+ 	.ndo_start_xmit = fmcs_omci_xmit,
+ };
+@@ -715,6 +745,9 @@
+ 	.ndo_validate_addr   = eth_validate_addr,
+ 	.ndo_get_iflink      = fmcs_fttr_get_iflink,
+ 	.ndo_change_mtu      = fmcs_fttr_change_mtu,
++#ifdef FMCS_LEGACY_ROUTED_OFFLOAD
++	.ndo_flow_offload_check = fmcs_fttr_flow_offload_check,
++#endif
+ #ifdef FMCS_FLOW_OFFLOAD
+ 	.ndo_fill_forward_path = fmcs_fttr_fill_forward_path,
+ 	.ndo_setup_tc        = fmcs_fttr_setup_tc,
