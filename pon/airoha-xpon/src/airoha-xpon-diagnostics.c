@@ -497,6 +497,14 @@ static int pon_mac_debug_show(struct seq_file *m, void *unused)
 	/* Only the active MAC has a clock under the selected line mode. */
 	available = xpon->active_mode_valid && xpon->mac_initialized;
 	seq_printf(m, "available: %d\n", available);
+	if (xpon->recover_rx_mbi)
+		seq_printf(m,
+		           "rx_mbi_header_overrun_irqs: %u\n"
+		           "rx_mbi_payload_overrun_irqs: %u\n"
+		           "rx_mbi_recoveries: %u\n",
+		           READ_ONCE(xpon->stats.rx_mbi_header_overrun_irq_count),
+		           READ_ONCE(xpon->stats.rx_mbi_payload_overrun_irq_count),
+		           xpon->stats.rx_mbi_recovery_count);
 	if (!available)
 		goto out;
 	epon = airoha_xpon_mode_is_epon(xpon->active_mode);

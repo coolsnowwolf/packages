@@ -9,6 +9,7 @@
 #include <linux/list.h>
 #include <linux/mutex.h>
 #include <linux/pcs/pcs-airoha.h>
+#include <linux/spinlock.h>
 #include <linux/types.h>
 #include <linux/workqueue.h>
 
@@ -189,6 +190,7 @@ struct airoha_xpon_stats {
 	unsigned int mac_error_irq_count;
 	unsigned int rx_mbi_header_overrun_irq_count;
 	unsigned int rx_mbi_payload_overrun_irq_count;
+	unsigned int rx_mbi_recovery_count;
 	unsigned int tx_late_error_count;
 	unsigned int tx_resync_count;
 	unsigned int tx_resync_failure_count;
@@ -259,6 +261,8 @@ struct airoha_xpon_data_path_state {
 	bool configured;
 };
 
+#define AIROHA_XPON_MBI_OVERRUN_THRESHOLD 32
+
 struct airoha_xpon {
 	struct device *dev;
 	struct dentry *debug_dir;
@@ -303,6 +307,14 @@ struct airoha_xpon {
 	atomic_t tx_resync_pending;
 	/* Assign_Alloc-ID queues deferred data paths for link_work. */
 	atomic_t data_path_retry_pending;
+	bool recover_rx_mbi;
+	/* Shared between the MAC IRQ and link_work. */
+	spinlock_t rx_mbi_lock;
+	u64 rx_mbi_overruns[AIROHA_XPON_MBI_OVERRUN_THRESHOLD];
+	unsigned int rx_mbi_next;
+	unsigned int rx_mbi_count;
+	u64 rx_mbi_storm_until;
+	u64 rx_mbi_recover_after;
 	enum airoha_xgpon_onu_state onu_state;
 	u16 onu_id;
 	u32 eqd;

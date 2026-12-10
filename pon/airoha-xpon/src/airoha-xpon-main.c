@@ -502,6 +502,9 @@ static void airoha_xpon_link_work(struct work_struct *work)
 	    airoha_xpon_epon_recover_tx(xpon))
 		goto out_requeue;
 
+	if (airoha_xpon_handle_optical_loss_locked(xpon, phy_events, &delay))
+		goto out_requeue;
+
 	/* IRQ queues Deactivate; link_work commits the plain MAC reset under state_lock. */
 	if (xpon->active_mode != AIROHA_XPON_MODE_GPON &&
 	    !airoha_xpon_mode_is_epon(xpon->active_mode)) {
@@ -510,9 +513,6 @@ static void airoha_xpon_link_work(struct work_struct *work)
 		if (atomic_xchg(&xpon->data_path_retry_pending, 0))
 			airoha_xpon_retry_data_paths(xpon);
 	}
-
-	if (airoha_xpon_handle_optical_loss_locked(xpon, phy_events, &delay))
-		goto out_requeue;
 
 	airoha_xpon_advance_rx_locked(xpon, phy_events, &delay);
 
@@ -639,6 +639,9 @@ static int airoha_xpon_probe(struct platform_device *pdev)
 		return -ENOMEM;
 
 	xpon->dev = dev;
+	xpon->recover_rx_mbi =
+		of_device_is_compatible(dev->of_node, "airoha,an7581-xpon-mac");
+	spin_lock_init(&xpon->rx_mbi_lock);
 	mutex_init(&xpon->state_lock);
 	mutex_init(&xpon->ploam_lock);
 	INIT_LIST_HEAD(&xpon->netlink_node);
