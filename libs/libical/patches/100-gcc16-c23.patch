@@ -1,0 +1,27 @@
+Subject: libical: match the pthread entry point signature
+
+Signed-off-by: coolsnowwolf <coolsnowwolf@gmail.com>
+
+--- a/src/test/icaltm_test.c
++++ b/src/test/icaltm_test.c
+@@ -27,8 +27,10 @@
+ 
+ static icaltimezone *zone, *utc;
+ 
+-static void *test_tread()
++static void *test_thread(void *arg)
+ {
++    (void)arg;
++
+     struct icaltimetype itt;
+     int ii;
+ 
+@@ -51,7 +53,7 @@
+     utc = icaltimezone_get_utc_timezone();
+ 
+     for (ii = 0; ii < 2; ii++) {
+-        pthread_create(&thread[ii], NULL, test_tread, NULL);
++        pthread_create(&thread[ii], NULL, test_thread, NULL);
+     }
+ 
+     for (ii = 0; ii < 2; ii++) {

@@ -1,0 +1,17 @@
+Subject: nlbwmon: fix string qualifiers for GCC 16
+
+Reference: https://github.com/openwrt/packages/pull/29518
+Signed-off-by: coolsnowwolf <coolsnowwolf@gmail.com>
+
+--- a/subnets.c
++++ b/subnets.c
+@@ -32,7 +32,8 @@
+ static int
+ parse_subnet(const char *addr, struct subnet *net)
+ {
+-	char *mask, *e, tmp[INET6_ADDRSTRLEN] = { };
++	const char *mask;
++	char *e, tmp[INET6_ADDRSTRLEN] = { };
+ 	unsigned long int n;
+ 	uint8_t i, b;
+ 

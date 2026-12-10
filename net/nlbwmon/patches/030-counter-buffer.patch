@@ -1,0 +1,15 @@
+Subject: nlbwmon: allow the full formatted counter to fit
+
+Signed-off-by: coolsnowwolf <coolsnowwolf@gmail.com>
+
+--- a/client.c
++++ b/client.c
+@@ -147,7 +147,7 @@
+ {
+ 	uint64_t e = 0x1000000000000000;
+ 	const char *unit = "EPTGMK";
+-	static char buf[10];
++	static char buf[48];
+ 
+ 	n = be64toh(n);
+ 

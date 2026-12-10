@@ -49,6 +49,9 @@ define Package/dc/description
  precision arithmetic.
 endef
 
+# The bundled getopt still uses pre-C23 function declarations.
+TARGET_CFLAGS += -std=gnu17
+
 CONFIGURE_ARGS += --with-readline
 
 define Package/bc/install
