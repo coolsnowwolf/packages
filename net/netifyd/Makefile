@@ -21,6 +21,8 @@ PKG_SOURCE_VERSION:=v3.07
 #PKG_SOURCE_VERSION:=a22c66b9d916347b34f6d26de2a95c94f446401b
 PKG_MIRROR_HASH:=de6c4ce7bb00ec72478a7eeaa44b1a30d2ef64202f8524a000bce6015441a5ca
 
+PKG_APK_VERSION=$(subst -,.,$(subst -v,-,$(PKG_VERSION)))-r$(PKG_RELEASE)
+
 include $(INCLUDE_DIR)/package.mk
 
 define Package/netifyd

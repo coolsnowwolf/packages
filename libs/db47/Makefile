@@ -27,6 +27,8 @@ PKG_FIXUP:=autoreconf
 PKG_LIBTOOL_PATHS:=. build_unix
 PKG_BUILD_PARALLEL:=1
 
+PKG_APK_VERSION:=$(subst .NC,,$(PKG_VERSION))-r$(PKG_RELEASE)
+
 include $(INCLUDE_DIR)/package.mk
 
 define Package/libdb47

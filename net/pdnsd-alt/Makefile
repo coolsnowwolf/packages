@@ -17,6 +17,8 @@ PKG_MIRROR_HASH:=e3e9c56cf91b12d8db73def2c247be2f726a052bed012f7a1e48946375f8e47
 PKG_BUILD_PARALLEL:=1
 PKG_INSTALL:=1
 
+PKG_APK_VERSION:=$(subst -par,,$(PKG_VERSION))-r$(PKG_RELEASE)
+
 include $(INCLUDE_DIR)/package.mk
 
 define Package/pdnsd-alt

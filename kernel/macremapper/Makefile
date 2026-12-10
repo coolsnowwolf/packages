@@ -20,6 +20,8 @@ PKG_MAINTAINER:=Carey Sonsino <careys@edgewaterwireless.com>
 PKG_LICENSE:=GPL-2.0-only
 PKG_LICENSE_FILES:=kernelmod/COPYING
 
+PKG_APK_VERSION:=$(subst -rc,_rc,$(LINUX_VERSION))-r$(PKG_RELEASE)
+
 include $(INCLUDE_DIR)/package.mk
 
 define KernelPackage/macremapper

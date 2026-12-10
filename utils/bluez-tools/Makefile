@@ -25,6 +25,8 @@ PKG_BUILD_DIR:=$(BUILD_DIR)/bluez-tools-$(PKG_VERSION)
 
 PKG_FIXUP:=autoreconf
 
+PKG_APK_VERSION:=$(subst .f653217,~f653217,$(PKG_VERSION))-r$(PKG_RELEASE)
+
 include $(INCLUDE_DIR)/package.mk
 include $(INCLUDE_DIR)/nls.mk
 

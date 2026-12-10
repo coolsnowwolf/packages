@@ -19,6 +19,8 @@ PKG_SOURCE_URL:=https://github.com/pagekite/libpagekite.git
 PKG_SOURCE_PROTO:=git
 PKG_SOURCE_VERSION:=v$(PKG_REV)
 
+PKG_APK_VERSION:=$(subst C,c,$(PKG_VERSION))-r$(PKG_RELEASE)
+
 include $(INCLUDE_DIR)/package.mk
 
 PKG_FIXUP:=autoreconf

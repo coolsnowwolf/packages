@@ -18,6 +18,8 @@ PKG_MIRROR_HASH:=84a12b287cafc984df3e58b438b2b2d1092054e002144f225dee1c2efb18c8d
 PKG_SOURCE_PROTO:=git
 PKG_SOURCE_VERSION:=9f8b6dba8b5ef1b26309a571ae75cda4034279e5
 
+PKG_APK_VERSION:=$(subst -snapshot,_git,$(PKG_VERSION))-r$(PKG_RELEASE)
+
 include $(INCLUDE_DIR)/package.mk
 
 define Package/lua-curl-v3

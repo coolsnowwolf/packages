@@ -18,6 +18,8 @@ PKG_LICENSE_FILES:=COPYING
 
 PKG_BUILD_PARALLEL:=1
 
+PKG_APK_VERSION:=$(patsubst V%,%,$(PKG_SOURCE_VERSION))
+
 include $(INCLUDE_DIR)/package.mk
 
 define Package/libcli

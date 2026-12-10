@@ -28,6 +28,8 @@ PKG_RELEASE:=$(PKG_RELEASE)$(if $(CONFIG_PACKAGE_NTFS-3G_USE_LIBFUSE),-fuseext,-
 # define build dir, respect fuseext/int
 PKG_BUILD_DIR:= $(BUILD_DIR)/$(PKG_NAME)-$(PKG_VERSION)-$(PKG_RELEASE)
 
+PKG_APK_VERSION:=$(PKG_VERSION)-r$(firstword $(subst -, ,$(PKG_RELEASE)))
+
 include $(INCLUDE_DIR)/package.mk
 
 define Package/ntfs-3g/common

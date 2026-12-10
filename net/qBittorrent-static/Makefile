@@ -28,6 +28,8 @@ ifeq ($(ARCH),arm)
 	PKG_ARCH:=armv7
 endif
 
+PKG_APK_VERSION:=$(subst _v,.,$(PKG_VERSION))-r$(PKG_RELEASE)
+
 include $(INCLUDE_DIR)/package.mk
 
 define Package/qBittorrent-static

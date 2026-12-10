@@ -23,6 +23,8 @@ PKG_BUILD_DIR:=$(BUILD_DIR)/mDNSResponder-$(PKG_VERSION)
 PKG_BUILD_PARALLEL:=0
 PKG_INSTALL:=1
 
+PKG_APK_VERSION:=$(patsubst IETF%,%,$(PKG_VERSION))-r$(PKG_RELEASE)
+
 include $(INCLUDE_DIR)/package.mk
 
 # sys/capability.h is not part of *libc*

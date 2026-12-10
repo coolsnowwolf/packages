@@ -25,6 +25,8 @@ PKG_BUILD_DIR:=$(BUILD_DIR)/$(PKG_NAME)$(PKG_VERSION)
 # URL for current development version - http://invisible-island.net/datafiles/release/lynx-cur.tar.bz2
 
 
+PKG_APK_VERSION:=$(subst rel.,.,$(PKG_VERSION))-r$(PKG_RELEASE)
+
 include $(INCLUDE_DIR)/package.mk
 
 define Package/lynx

@@ -22,6 +22,8 @@ PKG_LICENSE_FILES:=COPYING
 
 PKG_BUILD_DEPENDS:=util-linux
 
+PKG_APK_VERSION:=$(subst .linux,.,$(PKG_VERSION))-r$(PKG_RELEASE)
+
 include $(INCLUDE_DIR)/package.mk
 
 define Package/hfsprogs/Default

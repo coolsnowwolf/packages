@@ -20,6 +20,8 @@ PKG_LICENSE:=BSD-2-Clause
 
 PKG_BUILD_PARALLEL:=0
 
+PKG_APK_VERSION:=$(subst _b,_beta,$(PKG_VERSION))-r$(PKG_RELEASE)
+
 include $(INCLUDE_DIR)/package.mk
 
 define Package/rtklib/default

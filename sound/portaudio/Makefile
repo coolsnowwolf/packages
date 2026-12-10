@@ -22,6 +22,8 @@ PKG_LICENSE_FILES:=LICENSE.txt
 
 CMAKE_INSTALL:=1
 
+PKG_APK_VERSION:=$(subst _,.,$(PKG_VERSION))-r$(PKG_RELEASE)
+
 include $(INCLUDE_DIR)/package.mk
 include $(INCLUDE_DIR)/cmake.mk
 

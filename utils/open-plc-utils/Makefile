@@ -22,6 +22,8 @@ PKG_LICENSE_FILES:=LICENSE
 
 PKG_BUILD_PARALLEL:=1
 
+PKG_APK_VERSION=0~$(PKG_VERSION)-r$(PKG_RELEASE)
+
 include $(INCLUDE_DIR)/package.mk
 
 define Package/open-plc-utils/Default

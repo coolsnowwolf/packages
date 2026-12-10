@@ -30,6 +30,8 @@ PKG_CONFIG_DEPENDS := \
 
 CFLAGS += $(FPIC)
 
+PKG_APK_VERSION:=$(subst _,.,$(PKG_VERSION))-r$(PKG_RELEASE)
+
 include $(INCLUDE_DIR)/package.mk
 include ../../lang/python/python3-package.mk
 
