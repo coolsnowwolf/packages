@@ -28,7 +28,7 @@ include ./rust-values.mk
 RUST_PKG_DIR:=$(patsubst %/,%,$(dir $(lastword $(MAKEFILE_LIST))))
 
 # Rust bootstrap can run memory-intensive LLVM builds alongside other packages.
-RUST_BOOTSTRAP_JOBS ?= 12
+RUST_BOOTSTRAP_JOBS ?= 16
 
 define Package/rust
   SECTION:=lang
