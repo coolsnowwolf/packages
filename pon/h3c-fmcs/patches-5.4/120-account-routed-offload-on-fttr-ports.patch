@@ -1,0 +1,49 @@
+Subject: [PATCH] h3c-fmcs: preserve the FTTR port for hardware statistics
+
+Identify the ONU port before replacing it with the FPGA transport.
+Serialize concurrent additions from the software path and PPE polling
+without changing the RX and TX byte conventions.
+
+Signed-off-by: coolsnowwolf <coolsnowwolf@gmail.com>
+
+--- a/fmcs_netdev.c
++++ b/fmcs_netdev.c
+@@ -558,8 +558,13 @@
+ 	struct net_device *dst_dev;
+ 	u16 vlan_tci;
+ 
++#ifdef FLOW_OFFLOAD_PATH_VLAN_STATS
++	atomic_long_inc((atomic_long_t *)&dev->stats.tx_packets);
++	atomic_long_add(skb->len, (atomic_long_t *)&dev->stats.tx_bytes);
++#else
+ 	dev->stats.tx_packets++;
+ 	dev->stats.tx_bytes += skb->len;
++#endif
+ 
+ 	dst_dev = fmcs_lower_get(port_priv->priv);
+ 	if (dst_dev) {
+@@ -725,6 +730,10 @@
+ 	path->flags |= FLOW_OFFLOAD_PATH_VLAN;
+ 	path->vlan_proto = htons(ETH_P_8021Q);
+ 	path->vlan_id = FMCS_PORT_TO_FPGA_VID(port->port_idx);
++#ifdef FLOW_OFFLOAD_PATH_VLAN_STATS
++	path->flags |= FLOW_OFFLOAD_PATH_VLAN_STATS;
++	path->vlan_stats_ifindex = dev->ifindex;
++#endif
+ 	return lower->netdev_ops->ndo_flow_offload_check(path);
+ }
+ #endif
+@@ -878,8 +887,13 @@
+ 			skb->dev = sub_dev;
+ 			skb->protocol = eth_type_trans(skb, sub_dev);
+ 			skb_postpull_rcsum(skb, skb_mac_header(skb), ETH_HLEN);
++#ifdef FLOW_OFFLOAD_PATH_VLAN_STATS
++			atomic_long_inc((atomic_long_t *)&sub_dev->stats.rx_packets);
++			atomic_long_add(skb->len, (atomic_long_t *)&sub_dev->stats.rx_bytes);
++#else
+ 			sub_dev->stats.rx_packets++;
+ 			sub_dev->stats.rx_bytes += skb->len;
++#endif
+ 			return RX_HANDLER_ANOTHER;
+ 		}
+ 		goto consumed;
