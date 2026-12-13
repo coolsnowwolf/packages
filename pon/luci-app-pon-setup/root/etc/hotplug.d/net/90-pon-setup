@@ -1,0 +1,35 @@
+#!/bin/sh
+# Restrict only the dedicated IPTV VLANs. A bridge-family nft forward
+# hook also disables hardware forwarding on unrelated bridges.
+mc=pons-iptv-mc
+up=pons-iptv-up
+case "$ACTION:${INTERFACE:-$DEVICENAME}" in
+	remove:$mc)
+		[ -e "/sys/class/net/$mc" ] ||
+			tc filter del dev "$up" egress pref 18710 protocol all handle 1 flower 2>/dev/null
+		exit 0 ;;
+	add:$mc|add:$up) ;;
+	*) exit 0 ;;
+esac
+[ -e "/sys/class/net/$mc" ] || exit 0
+
+ensure_clsact() {
+	tc qdisc add dev "$1" clsact 2>/dev/null ||
+		tc qdisc show dev "$1" | grep -q '^qdisc clsact '
+}
+
+setup_iptv() {
+	ensure_clsact "$mc" &&
+	tc filter replace dev "$mc" egress pref 18710 protocol all handle 1 flower action drop &&
+	tc filter replace dev "$mc" ingress pref 18720 protocol all handle 1 flower action drop ||
+		return 1
+
+	if [ -e "/sys/class/net/$up" ]; then
+		ensure_clsact "$up" &&
+		tc filter replace dev "$up" egress pref 18710 protocol all handle 1 flower indev "$mc" action drop ||
+			return 1
+	fi
+	tc filter replace dev "$mc" ingress pref 18710 protocol ip handle 1 flower dst_ip 224.0.0.0/4 action pass
+}
+
+setup_iptv || logger -t pon-setup 'Failed to configure IPTV multicast filters'
