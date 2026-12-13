@@ -24,6 +24,7 @@ Commands:
  verify_dns          given DNS-SERVER
  verify_proxy        given PROXY
  start               start given SECTION
+ stop                stop given SECTION
  reload              force running ddns processes to reload changed configuration
  restart             restart all ddns processes
 
@@ -152,6 +153,10 @@ case "$1" in
 		else
 			$DDNSPRG -v $VERBOSE -S $SECTION -- start
 		fi
+		;;
+	stop)
+		[ -n "$SECTION" ] || usage_err "command 'stop': 'SECTION' not set"
+		stop_section_processes "$SECTION" || :
 		;;
 	reload)
 		$DDNSPRG -- reload

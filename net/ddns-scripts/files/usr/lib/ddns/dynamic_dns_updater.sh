@@ -89,7 +89,9 @@ case "$1" in
 		exit 1
 		;;
 	reload)
-		killall dynamic_dns_updater.sh 2>/dev/null
+		stop_daemon_for_all_ddns_sections
+		sleep 1
+		start_daemon_for_all_ddns_sections
 		exit $?
 		;;
 	*)	usage_err "unknown command - $1";;
