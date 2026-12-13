@@ -1,0 +1,13 @@
+Subject: [PATCH] Avoid linking the internal libunistring archive against itself
+
+On incremental builds libtool can resolve -lunistring to the local
+archive it just removed. Link the external library only in the final
+targets, which already include LTLIBUNISTRING.
+
+Signed-off-by: coolsnowwolf <coolsnowwolf@gmail.com>
+---
+--- a/unistring/Makefile.in
++++ b/unistring/Makefile.in
+@@ -1747 +1747 @@
+-	$(LTLIBUNISTRING) $(am__append_4)
++	$(am__append_4)
