@@ -1,8 +1,9 @@
 # ZTE Mesh provisioning for FTTR
 
-This optional package connects an independently running ZTE MultiAP controller
-with the FTTR setup page. Optical O5 registration and OMCI bridge readback alone
-are not evidence that a ZTE child applied its wireless configuration.
+`luci-app-fttr-setup` brings in both `fttr-zte-mesh` and `zte-mesh`. The
+integration joins optical registration, Mesh topology and wireless reports for
+the same child. The FTTR page and the standalone rpcd object share one ucode
+module so the setup request can run without calling back into rpcd.
 
 ## Scope
 
@@ -12,23 +13,35 @@ are not evidence that a ZTE child applied its wireless configuration.
 - `fttr-zte-mesh` observes topology responses, checks the repeated ZTE serial
   against the OMCI device serial, and resolves the corresponding MAC via DHCP/ARP.
 - Operational BSS reports are compared with the host's current enabled LAN AP
-  names. The UI deliberately says **names synchronized**, not verified password.
-  Stale snapshots, stopped controllers and ambiguous serials cannot report success.
+  names. The green **Configuration synchronized** check for a ZTE device
+  requires fresh matching names and an online controller. Its tooltip explains
+  that passwords cannot be read back. Stale snapshots, stopped controllers and
+  ambiguous serials cannot report success.
 - The FTTR setup action routes supported ZTE devices through this controller.
   A batch starts the controller once, while non-ZTE devices retain the existing
   stage-all/activate/start flow.
-- The profile follower writes only `zte_mesh`, never `wireless`, `network` or
-  optical registers. There is no AP Web login fallback and no stored AP password.
+- The profile follower writes the wireless profiles into `zte_mesh` and leaves
+  the host's `wireless`, `network` and optical settings unchanged. It neither
+  uses nor sets the child's Web administrator password.
 
-## Enable explicitly
+## First configuration push
 
-Both packages default to disabled. On an AArch64 device the kernel must provide
+The controller is initially disabled. In **FTTR Setup → Network Management**,
+confirm **Push Configuration** for a registered G1612 or use **Sync All
+Sub-routers**. With the default `fttr_zte_mesh.main.enabled=auto` this first
+action validates the two host profiles and enables both services. An explicit
+`0` opts out. A previously configured agent is left alone. The controller and
+observer start automatically on subsequent boots, including upgrades that
+preserve configuration. They rebuild live node information from current reports.
+
+On an AArch64 device the kernel must provide
 AArch32 compat, SysV IPC, namespaces, veth and traffic control. The host must have
 one LAN AP profile for each of 2.4 and 5 GHz. This implementation accepts printable
-ASCII names of 1–31 bytes, and none/psk2/psk-mixed/sae/sae-mixed security; the child
-firmware must also support the selected security. Unsupported profiles fail closed.
+ASCII names of 1–31 bytes, and none/psk2/psk-mixed/sae/sae-mixed security.
+The child firmware must also support the selected security. The BSP names
+`psk1psk2` and `psk2sae` map to `psk-mixed` and `sae-mixed`.
 
-After installing `fttr-zte-mesh`:
+For manual activation with a master profile, use the following commands.
 
 ```sh
 uci set fttr_zte_mesh.main.enabled=1
@@ -67,9 +80,10 @@ claim that every firmware variant, security mode or roaming policy was tested.
 Run native decoder tests with `python3 tests/run-tests.py`. They use synthetic
 identifiers only and ASan/UBSan. Generate a side-effect-free provider test with
 `python3 tests/provider-tests.py /tmp/provider-test.uc`, then run that file with
-an OpenWrt `ucode` executable; it mocks all files, UCI, ubus and process dispatch.
+an OpenWrt `ucode` executable. It mocks files, UCI, ubus and process dispatch.
 The provider tests cover stale/mismatched/ambiguous evidence, invalid/offline
-targets, batch deduplication, dispatch failure and disabled operation.
+targets, batch deduplication, activation, explicit opt-out, dispatch failure
+and missing reports.
 
 The four C programs were cross-compiled for aarch64/musl; package/image builds
 for additional targets and long-running FTTR recovery remain to be exercised.

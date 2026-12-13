@@ -30,6 +30,7 @@
 	margin-bottom: 1rem;
 }
 .fttr-card-header h3 { margin: 0; }
+.fttr-acceleration { white-space: nowrap; font-size: .95rem; }
 .fttr-card-header button { margin-inline-start: auto; }
 .fttr-summary, .fttr-points {
 	display: grid;
@@ -137,6 +138,28 @@
 	background: #169d5a;
 }
 .fttr-offline::before { background: #8c95a4; }
+.fttr-synced {
+	display: inline-flex;
+	align-items: center;
+	gap: .35em;
+	white-space: nowrap;
+}
+.fttr-check {
+	display: inline-grid;
+	place-items: center;
+	width: 1.05em;
+	height: 1.05em;
+	border-radius: 50%;
+	background: #169d5a;
+}
+.fttr-check::after {
+	content: '';
+	width: .28em;
+	height: .54em;
+	border: solid white;
+	border-width: 0 .13em .13em 0;
+	transform: translateY(-.06em) rotate(45deg);
+}
 .fttr-optics-row { border-top: 1px solid var(--fttr-outline); margin-top: 1rem; padding-top: 1rem; }
 .fttr-note { margin-top: 1rem; }
 .fttr-card a.btn { margin-top: 1rem; }

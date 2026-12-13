@@ -16,7 +16,7 @@
 		"order": 10,
 		"action": {
 			"type": "view",
-			"path": "fttr-setup"
+			"path": "fttr-setup/overview"
 		}
 	},
 	"admin/fttr-setup/routers": {
@@ -24,7 +24,7 @@
 		"order": 20,
 		"action": {
 			"type": "view",
-			"path": "fttr-setup"
+			"path": "fttr-setup/routers"
 		}
 	},
 	"admin/fttr-setup/fiber": {
@@ -32,7 +32,7 @@
 		"order": 30,
 		"action": {
 			"type": "view",
-			"path": "fttr-setup"
+			"path": "fttr-setup/fiber"
 		}
 	}
 }

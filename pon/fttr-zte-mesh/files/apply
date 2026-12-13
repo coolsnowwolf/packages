@@ -1,8 +1,28 @@
 #!/bin/sh
 # No device-supplied data is evaluated or passed to a shell.
 set -eu
-[ "$(uci -q get fttr_zte_mesh.main.enabled)" = 1 ] || exit 1
 [ "$(uci -q get fttr_zte_mesh.main.follow_root)" = 1 ] || exit 1
-[ "$(uci -q get zte_mesh.main.enabled)" = 1 ] || exit 1
-/usr/libexec/fttr-zte-mesh/follow-root --prepare
+[ "$(uci -q get zte_mesh.main.mesh_role)" = master ] || exit 1
+[ -z "$(uci -q changes fttr_zte_mesh)" ] && [ -z "$(uci -q changes zte_mesh)" ] || exit 1
+
+if [ "${1:-}" = --enable ]; then
+	[ "$(uci -q get fttr_zte_mesh.main.enabled)" = auto ] || exit 1
+	[ "$(uci -q get zte_mesh.main.enabled)" = 0 ] || exit 1
+
+	# Stage both switches until follow-root has validated both LAN profiles.
+	trap 'uci -q revert fttr_zte_mesh; uci -q revert zte_mesh' EXIT
+	uci set fttr_zte_mesh.main.enabled=1
+	uci set zte_mesh.main.enabled=1
+	/usr/libexec/fttr-zte-mesh/follow-root --prepare
+	uci commit zte_mesh
+	uci commit fttr_zte_mesh
+	trap - EXIT
+	/etc/init.d/zte-mesh enable
+	/etc/init.d/fttr-zte-mesh enable
+	/etc/init.d/fttr-zte-mesh start
+else
+	[ "$(uci -q get fttr_zte_mesh.main.enabled)" = 1 ] || exit 1
+	[ "$(uci -q get zte_mesh.main.enabled)" = 1 ] || exit 1
+	/usr/libexec/fttr-zte-mesh/follow-root --prepare
+fi
 /etc/init.d/zte-mesh restart

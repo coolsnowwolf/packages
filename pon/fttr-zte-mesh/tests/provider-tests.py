@@ -2,12 +2,12 @@
 # SPDX-License-Identifier: MIT
 """Generate a side-effect-free ucode test for use with the target ucode runtime."""
 import pathlib,re,sys
-source=(pathlib.Path(__file__).resolve().parents[1]/'files/fttr.zte-mesh').read_text()
+source=(pathlib.Path(__file__).resolve().parents[1]/'files/zte_mesh.uc').read_text()
 source=re.sub(r'^import[^\n]+\n','',source,flags=re.M)
-source=source[:source.rindex("return { 'fttr.zte-mesh':")]
+source=source.replace("export function ", "function ")
 fixtures=r'''
 let now = time(), calls = 0, fail_write = false, fail_system = false;
-let config = { 'fttr_zte_mesh.main.enabled':'1', 'fttr_zte_mesh.main.follow_root':'1', 'zte_mesh.main.enabled':'1', 'zte_mesh.main.bridge':'br-lan' };
+let config = { 'fttr_zte_mesh.main.enabled':'1', 'fttr_zte_mesh.main.follow_root':'1', 'zte_mesh.main.enabled':'1', 'zte_mesh.main.mesh_role':'master', 'zte_mesh.main.bridge':'br-lan' };
 let observed = {timestamp:now,nodes:[
  {serial:'ZTEG00000001',mac:'02:00:00:00:00:01',seen:now,bss:[{band:'2g',ssid:'A24'},{band:'5g',ssid:'A5'}]},
  {serial:'ZTEG00000002',mac:'02:00:00:00:00:02',seen:now,bss:[{band:'2g',ssid:'A24'},{band:'5g',ssid:'A5'}]}
@@ -33,7 +33,8 @@ function access(p){return true;}
 function chmod(p,m){return true;}
 function unlink(p){delete files[p];return true;}
 function connect(){return {call:function(o,m,a){return topology;},disconnect:function(){}};}
-function system(a){calls++;return fail_system?1:0;}
+let last_command;
+function system(a){calls++;last_command=a;return fail_system?1:0;}
 function check(ok,name){if(!ok)die('FAIL: '+name+'\n');print('PASS: '+name+'\n');}
 refresh();
 '''
@@ -52,5 +53,30 @@ for(let id in ['ZTEG00000001','ZTEG00000002'])unlink('/tmp/fttr-zte-mesh-op-'+id
 fail_write=true;r=apply_all({args:{serials:['ZTEG00000001']}});check(r.error=='save_failed'&&calls==1,'write failure does not dispatch');fail_write=false;
 fail_system=true;r=apply_all({args:{serials:['ZTEG00000001','ZTEG00000002']}});check(r.results.ZTEG00000001.error=='zte_mesh_sync_failed'&&!files['/tmp/fttr-zte-mesh-op-ZTEG00000001.json'],'failed dispatch clears pending marker');fail_system=false;
 topology.nodes[1].detail.registration='offline';r=apply_all({args:{serials:['ZTEG00000002']}});check(r.results.ZTEG00000002.error=='device_offline','offline target rejected');
+const first={args:{serials:['ZTEG00000001']}};
+const serial=first.args.serials[0], path='/tmp/fttr-zte-mesh-op-'+serial+'.json';
+const before=calls;
+config['fttr_zte_mesh.main.enabled']='0';
+config['zte_mesh.main.enabled']='0';
+check(!status().can_enable && apply_all(first,topology).error=='zte_mesh_unavailable','explicit opt-out respected');
+config['fttr_zte_mesh.main.enabled']='auto';
+check(status().can_enable && !status().available && !length(status().routers),'auto does not trust a previous runtime');
+check(apply_all(first).error=='zte_mesh_unavailable','standalone provider cannot enable a controller');
+config['zte_mesh.main.mesh_role']='agent';
+check(!status().can_enable && apply_all(first,topology).error=='zte_mesh_unavailable','agent profile retained');
+config['zte_mesh.main.mesh_role']='master';
+check(apply_all(first,topology).results[serial].error=='unsupported_device' && calls==before,'unknown model cannot enable the controller');
+topology.nodes[0].detail.model='G1612';
+r=apply_all(first,topology);
+check(calls==before+1 && r.results[serial].started && last_command[1]=='--enable','confirmed push to registered G1612 starts controller once');
+check(waiting(serial).phase=='pending' && waiting(serial).operation==r.results[serial].operation,'pending before first report');
+config['fttr_zte_mesh.main.enabled']='1';
+config['zte_mesh.main.enabled']='1';
+check(status().routers[0].sync=='pending','pre-dispatch report cannot acknowledge push');
+files[path]=sprintf('%J',{started:now-120});
+check(waiting(serial).phase=='completed' && waiting(serial).sync=='mesh_waiting','missing report times out without success');
+check(status().routers[0].sync=='mesh_name_match' && status().routers[0].phase=='completed','fresh report completes push');
+observed.nodes[0].seen=now-95;refresh();
+check(length(status().routers)==1,'aging out a peer removes its IP and sync state');
 '''
 path=pathlib.Path(sys.argv[1]);path.write_text(fixtures+source+tests)

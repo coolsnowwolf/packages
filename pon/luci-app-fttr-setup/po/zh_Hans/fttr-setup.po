@@ -53,8 +53,8 @@ msgstr "Wi-Fi 配置已保存，FTTR 服务暂时无法重新加载。"
 msgid "Wi-Fi settings were saved. The FTTR service could not start synchronization."
 msgstr "Wi-Fi 配置已保存，FTTR 服务暂时无法开始同步。"
 
-msgid "Sync successful √"
-msgstr "同步成功√"
+msgid "Configuration synchronized"
+msgstr "配置已同步"
 
 msgid "Waiting for verification"
 msgstr "等待校验"
@@ -110,8 +110,8 @@ msgstr "接收光功率"
 msgid "IP Address"
 msgstr "IP 地址"
 
-msgid "Wi-Fi Sync"
-msgstr "无线同步"
+msgid "Configuration Sync"
+msgstr "配置同步"
 
 msgid "Action"
 msgstr "操作"
@@ -260,9 +260,6 @@ msgstr "设置已保存，正在应用管理 DHCP…"
 msgid "Settings saved."
 msgstr "设置已保存。"
 
-msgid "Wi-Fi names synchronized (Mesh)"
-msgstr "名称已同步（Mesh）"
-
 msgid "Wi-Fi names differ (Mesh)"
 msgstr "名称不一致（Mesh）"
 
@@ -277,3 +274,24 @@ msgstr "ZTE Mesh 同步失败，请检查控制器服务。"
 
 msgid "Reported SSID names only; passwords are not read back."
 msgstr "仅核对从设备回报的无线名称，未读回密码。"
+
+msgid "FTTR acceleration: %s"
+msgstr "FTTR 加速：%s"
+
+msgid "Enabled"
+msgstr "已启用"
+
+msgid "Disabled"
+msgstr "已关闭"
+
+msgid "Inactive"
+msgstr "未生效"
+
+msgid "Not supported"
+msgstr "不支持"
+
+msgid "Unknown"
+msgstr "未知"
+
+msgid "This will enable ZTE Mesh and keep compatible sub-routers in sync with the main router Wi-Fi."
+msgstr "将启用 ZTE Mesh，兼容的子路由会持续跟随主路由的无线设置。"

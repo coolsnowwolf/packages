@@ -3,7 +3,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=fttr-zte-mesh
 PKG_VERSION:=0.1.0
-PKG_RELEASE:=1
+PKG_RELEASE:=2
 PKG_LICENSE:=Apache-2.0 AND MIT
 
 include $(INCLUDE_DIR)/package.mk
@@ -13,7 +13,7 @@ define Package/fttr-zte-mesh
   CATEGORY:=Network
   SUBMENU:=PON
   TITLE:=ZTE Mesh integration for FTTR setup
-  DEPENDS:=@aarch64 +openwrt-fttr +zte-mesh +ucode +ucode-mod-fs +ucode-mod-uci +ucode-mod-ubus
+  DEPENDS:=@aarch64 +openwrt-fttr +zte-mesh +rpcd-mod-ucode +ucode +ucode-mod-fs +ucode-mod-uci +ucode-mod-ubus
 endef
 
 define Package/fttr-zte-mesh/description
@@ -31,15 +31,16 @@ define Build/Configure
 endef
 
 define Build/Compile
-	$(TARGET_CC) $(TARGET_CFLAGS) -std=c11 -O2 -Wall -Wextra $(TARGET_LDFLAGS) -o $(PKG_BUILD_DIR)/topology $(PKG_BUILD_DIR)/topology.c
-	$(TARGET_CC) -ffreestanding -fno-builtin -fno-stack-protector -nostdlib -static -Os -Wl,-e,_start -o $(PKG_BUILD_DIR)/query $(PKG_BUILD_DIR)/query.c
+	$(TARGET_CC) $(TARGET_CFLAGS) -std=c11 -D_DEFAULT_SOURCE -O2 -Wall -Wextra $(TARGET_LDFLAGS) -o $(PKG_BUILD_DIR)/topology $(PKG_BUILD_DIR)/topology.c
+	$(TARGET_CC) $(TARGET_CFLAGS) -std=c11 -D_DEFAULT_SOURCE -Wall -Wextra $(TARGET_LDFLAGS) -o $(PKG_BUILD_DIR)/query $(PKG_BUILD_DIR)/query.c
 endef
 
 define Package/fttr-zte-mesh/install
-	$(INSTALL_DIR) $(1)/usr/libexec/fttr-zte-mesh $(1)/usr/share/rpcd/ucode $(1)/etc/init.d $(1)/etc/config
+	$(INSTALL_DIR) $(1)/usr/libexec/fttr-zte-mesh $(1)/usr/share/rpcd/ucode $(1)/usr/share/ucode/fttr $(1)/etc/init.d $(1)/etc/config
 	$(INSTALL_BIN) $(PKG_BUILD_DIR)/topology $(PKG_BUILD_DIR)/query $(1)/usr/libexec/fttr-zte-mesh/
 	$(INSTALL_BIN) ./files/follow-root ./files/apply $(1)/usr/libexec/fttr-zte-mesh/
 	$(INSTALL_DATA) ./files/query.uc $(1)/usr/libexec/fttr-zte-mesh/
+	$(INSTALL_DATA) ./files/zte_mesh.uc $(1)/usr/share/ucode/fttr/
 	$(INSTALL_DATA) ./files/fttr.zte-mesh $(1)/usr/share/rpcd/ucode/
 	$(INSTALL_BIN) ./files/fttr-zte-mesh.init $(1)/etc/init.d/fttr-zte-mesh
 	$(INSTALL_CONF) ./files/fttr_zte_mesh.config $(1)/etc/config/fttr_zte_mesh

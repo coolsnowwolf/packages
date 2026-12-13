@@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=openwrt-fttr
 PKG_VERSION:=0.1.0
-PKG_RELEASE:=8
+PKG_RELEASE:=9
 PKG_LICENSE:=Apache-2.0
 PKG_URL:=https://github.com/LazuliKao/openwrt-fttr/tree/main/fttr
 
@@ -18,7 +18,13 @@ define Package/openwrt-fttr
   CATEGORY:=Network
   SUBMENU:=PON
   TITLE:=OpenWrt FTTR controller and device management tools
-  DEPENDS:=$(RUST_ARCH_DEPENDS) +FTTR_PLATFORM_H3C_HM2004_DU:kmod-h3c-fmcs +FTTR_PLATFORM_FIBERHOME_AN4475_G2:kmod-fiberhome-fsl +FTTR_PLATFORM_FIBERHOME_AN4475_G2:ip-full +FTTR_NPU&&FTTR_PLATFORM_H3C_HM2004_DU:airoha-en7581-npu-firmware +FTTR_NPU&&FTTR_PLATFORM_FIBERHOME_AN4475_G2:airoha-en7581-mt7996-npu-firmware +libuci +uci +ubus +firewall4 +dnsmasq
+  DEPENDS:=$(RUST_ARCH_DEPENDS) \
+	+FTTR_PLATFORM_H3C_HM2004_DU:kmod-h3c-fmcs \
+	+FTTR_PLATFORM_FIBERHOME_AN4475_G2:kmod-fiberhome-fsl \
+	+FTTR_NPU&&FTTR_PLATFORM_H3C_HM2004_DU:airoha-en7581-npu-firmware \
+	+FTTR_NPU&&FTTR_PLATFORM_H3C_HM2004_DU&&LINUX_5_4:kmod-airoha-an7581-ppe \
+	+FTTR_NPU&&FTTR_PLATFORM_FIBERHOME_AN4475_G2:airoha-en7581-mt7996-npu-firmware \
+	+ip-full +kmod-nft-bridge +libuci +uci +ubus +firewall4 +dnsmasq
 endef
 
 define Package/openwrt-fttr/description

@@ -1,5 +1,7 @@
 'use strict';
 
+// Both providers run inside rpcd. A synchronous call back into rpcd blocks it.
+import * as mesh_provider from 'fttr.zte_mesh';
 import { cursor } from 'uci';
 import { connect } from 'ubus';
 import { glob, readfile } from 'fs';
@@ -43,13 +45,34 @@ function wireless(uci) {
 	return profiles;
 }
 
+function acceleration(bus, uci) {
+	if (uci.get('fttr', 'offload', 'enabled') == '0')
+		return { state: 'disabled' };
+	let npu;
+	try { npu = bus?.call('fttr', 'npu_status', {}); } catch (e) {}
+	if (!npu || npu.error)
+		return { state: 'unknown' };
+	if (npu.supported === false)
+		return { state: 'unsupported' };
+	if (!npu.config_valid || !npu.engine_valid || !npu.hooks_valid)
+		return { state: 'unknown' };
+	if (!npu.engine_attached || !npu.fw4_hooks_ready || npu.bsp_ppe?.admission === false)
+		return { state: 'inactive' };
+
+	// Bound entries are system-wide and disappear when the network is idle.
+	// Report only the ports actually admitted by the FTTR controller.
+	const ports = filter(npu.active_ports ?? [], (p) => match(p, /^fttr[1-9][0-9]*$/));
+	return { state: length(ports) ? 'enabled' : 'waiting', ports };
+}
+
 function read_status() {
 	const bus = connect();
 	const topology = bus?.call('fttr', 'get_topology', {});
-	let zte = {};
-	try { zte = bus?.call('fttr.zte-mesh', 'status', {}) ?? {}; } catch (e) {}
-	bus?.disconnect();
 	const uci = cursor();
+	const offload = acceleration(bus, uci);
+	let zte = {};
+	try { zte = mesh_provider.status() ?? {}; } catch (e) {}
+	bus?.disconnect();
 	let profiles = wireless(uci);
 	for (let band in profiles) {
 		delete profiles[band].key;
@@ -64,6 +87,7 @@ function read_status() {
 	const arp = map(split(readfile('/proc/net/arp') ?? '', '\n'), (line) => split(trim(line), /\s+/));
 	return {
 		profiles,
+		offload,
 		dhcp: {
 			enabled: uci.get('fttr', 'management', 'dhcp_enabled') != '0',
 			start: uci.get('fttr', 'management', 'dhcp_start') ?? '100',
@@ -94,7 +118,11 @@ function read_status() {
 		routers: map(filter(topology.nodes ?? [], (n) => n.detail?.kind == 'onu'), (n) => {
 			const link = filter(topology.links ?? [], (l) => l.target == n.id && l.relation == 'pon_logical')[0];
 			const detail = n.detail;
-			const mesh = detail.vendor == 'ZTEG' ? filter(zte.routers ?? [], (r) => r.serial == uc(detail.serial_number ?? ''))[0] : null;
+			const g1612 = detail.vendor == 'ZTEG' && detail.model == 'G1612';
+			const serial = uc(detail.serial_number ?? '');
+			const mesh = detail.vendor == 'ZTEG' && detail.registration == 'o5_operation' ?
+				filter(zte.routers ?? [], (r) => r.serial == serial)[0] ??
+				(g1612 && zte.available ? mesh_provider.waiting(serial) : null) : null;
 			let ip = mesh?.ip ?? detail.extensions?.hl202?.ip;
 			if (!ip && detail.model == 'HL202-DU-C' && detail.serial_number &&
 			    detail.registration == 'o5_operation') {
@@ -120,6 +148,7 @@ function read_status() {
 					uci.get('fttr_setup', 'onu_' + lc(detail.serial_number), 'name') : null,
 				sync: mesh?.sync ?? detail.wifi_sync,
 				sync_source: mesh?.sync_source,
+				enable_mesh: g1612 && !!zte.can_enable,
 				operation: mesh?.operation ?? detail.provisioning?.operation_id,
 				phase: mesh?.phase ?? detail.provisioning?.state,
 				ssids: map(detail.ssids ?? [], (item) => ({
@@ -271,13 +300,16 @@ function stage_and_start(uci, bus, serials) {
 	const results = {};
 	const staged = {};
 	let zte = {};
-	try { zte = bus.call('fttr.zte-mesh', 'status', {}) ?? {}; } catch (e) {}
+	try { zte = mesh_provider.status() ?? {}; } catch (e) {}
 	const mesh_serials = [];
 	for (let serial in serials) {
 		const node = filter(topology?.nodes ?? [], (n) => uc(n.detail?.serial_number ?? '') == serial)[0];
-		if (zte.available && node?.detail?.vendor == 'ZTEG' &&
+		if (node?.detail?.vendor == 'ZTEG' &&
 		    (node.detail.model == 'G1612' || filter(zte.routers ?? [], (r) => r.serial == serial)[0])) {
-			push(mesh_serials, serial);
+			if (zte.available || zte.can_enable)
+				push(mesh_serials, serial);
+			else
+				results[serial] = { error: 'zte_mesh_unavailable' };
 			continue;
 		}
 		const result = stage_device(uci, topology, profiles, serial);
@@ -305,7 +337,7 @@ function stage_and_start(uci, bus, serials) {
 	}
 	if (length(mesh_serials)) {
 		let mesh;
-		try { mesh = bus.call('fttr.zte-mesh', 'apply_all', { serials: mesh_serials }); } catch (e) {}
+		try { mesh = mesh_provider.apply_all({ args: { serials: mesh_serials } }, topology); } catch (e) {}
 		for (let serial in mesh_serials)
 			results[serial] = mesh?.results?.[serial] ?? { error: mesh?.error ?? 'zte_mesh_sync_failed' };
 	}
