@@ -3,7 +3,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=fttr-zte-mesh
 PKG_VERSION:=0.1.0
-PKG_RELEASE:=2
+PKG_RELEASE:=3
 PKG_LICENSE:=Apache-2.0 AND MIT
 
 include $(INCLUDE_DIR)/package.mk
@@ -19,7 +19,7 @@ endef
 define Package/fttr-zte-mesh/description
   Bridges ZTE serial and operational BSS evidence to FTTR setup, follows LAN
   Wi-Fi profiles and dispatches batch configuration through ZTE MultiAP.
-  Opt-in only; does not change optical registration or host Wi-Fi settings.
+  Opt-in integration with guarded G1612 bridge recovery on HM2004-DU.
 endef
 
 define Build/Prepare
@@ -38,9 +38,9 @@ endef
 define Package/fttr-zte-mesh/install
 	$(INSTALL_DIR) $(1)/usr/libexec/fttr-zte-mesh $(1)/usr/share/rpcd/ucode $(1)/usr/share/ucode/fttr $(1)/etc/init.d $(1)/etc/config
 	$(INSTALL_BIN) $(PKG_BUILD_DIR)/topology $(PKG_BUILD_DIR)/query $(1)/usr/libexec/fttr-zte-mesh/
-	$(INSTALL_BIN) ./files/follow-root ./files/apply $(1)/usr/libexec/fttr-zte-mesh/
+	$(INSTALL_BIN) ./files/follow-root ./files/apply ./files/recover $(1)/usr/libexec/fttr-zte-mesh/
 	$(INSTALL_DATA) ./files/query.uc $(1)/usr/libexec/fttr-zte-mesh/
-	$(INSTALL_DATA) ./files/zte_mesh.uc $(1)/usr/share/ucode/fttr/
+	$(INSTALL_DATA) ./files/zte_mesh.uc ./files/zte_recovery.uc $(1)/usr/share/ucode/fttr/
 	$(INSTALL_DATA) ./files/fttr.zte-mesh $(1)/usr/share/rpcd/ucode/
 	$(INSTALL_BIN) ./files/fttr-zte-mesh.init $(1)/etc/init.d/fttr-zte-mesh
 	$(INSTALL_CONF) ./files/fttr_zte_mesh.config $(1)/etc/config/fttr_zte_mesh

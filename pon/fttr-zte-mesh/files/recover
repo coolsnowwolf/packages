@@ -1,0 +1,38 @@
+#!/bin/sh
+# SPDX-License-Identifier: Apache-2.0
+# Run from the Mesh poller, outside the fttr daemon's procd cgroup.
+set -eu
+case "$1" in fttr[1-4]) ;; *) exit 1 ;; esac
+[ "$(cat /tmp/sysinfo/board_name)" = h3c,hm2004-du ] || exit 1
+[ "$(uci -q get fttr_zte_mesh.main.enabled)" = 1 ] || exit 1
+[ "$(uci -q get fttr_zte_mesh.main.auto_recover || echo 1)" = 1 ] || exit 1
+[ "$(uci -q get zte_mesh.main.enabled)" = 1 ] || exit 1
+[ "$(uci -q get zte_mesh.main.mesh_role)" = master ] || exit 1
+[ -z "$(uci -q changes fttr)" ] && [ -z "$(uci -q changes fttr_zte_mesh)" ] &&
+ [ -z "$(uci -q changes zte_mesh)" ] || exit 1
+/etc/init.d/fttr enabled && /etc/init.d/fttr running || exit 1
+for dev in fttr1 fttr2 fttr3 fttr4; do
+ expected=0
+ if [ "$dev" = "$1" ]; then expected=1; fi
+ [ "$(cat /sys/class/net/$dev/carrier)" = "$expected" ] || exit 1
+done
+[ "$(cat /sys/class/net/"$1"/brport/state)" = 3 ] || exit 1
+[ "$(cat /sys/class/net/"$1"/statistics/rx_bytes)" = "$2" ] || exit 1
+
+resume_fttr() {
+ trap - EXIT INT TERM HUP
+ /etc/init.d/fttr enabled || return 0
+ if /etc/init.d/fttr start >/dev/null; then
+  logger -t fttr-zte-mesh 'FTTR started, waiting for G1612 registration and Mesh reports'
+ else
+  logger -t fttr-zte-mesh 'FTTR restart failed'
+  exit 1
+ fi
+}
+logger -t fttr-zte-mesh "G1612 on $1 has only heartbeat traffic and no Mesh replies for 120s, pausing FTTR for 35s"
+trap resume_fttr EXIT
+trap 'exit 1' INT TERM HUP
+/etc/init.d/fttr stop >/dev/null
+# A quick restart does not give the ONU enough time to detect loss of light.
+sleep 35 &
+wait "$!"

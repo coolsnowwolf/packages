@@ -2,6 +2,7 @@
 'use strict';
 import { readfile } from 'fs';
 import { cursor } from 'uci';
+import { guard } from 'fttr.zte_recovery';
 for (;;) {
  let c = cursor(), state = {};
  if (c.get('fttr_zte_mesh', 'main', 'enabled') != '1') break;
@@ -13,5 +14,6 @@ for (;;) {
   if (node.online && node.zte && match(node.mac ?? '', /^[0-9a-f]{2}(:[0-9a-f]{2}){5}$/))
    system(['/usr/libexec/fttr-zte-mesh/query', bridge, node.mac, 'query']);
  }
+ guard(c, state, bridge);
  sleep(20000);
 }

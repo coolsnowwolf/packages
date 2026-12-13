@@ -68,6 +68,27 @@ both services to return to optical-only operation. This does not restore a child
 previous wireless settings. A bridge/topology observation is not a guarantee that
 management HTTP is routable from another subnet or through a client VPN.
 
+## Automatic G1612 bridge recovery
+
+With the Mesh controller enabled, the existing 20-second poller also checks
+for a stalled G1612 bridge on HM2004-DU. The check defaults to enabled, including
+when a preserved configuration has no `auto_recover` option. Set
+`fttr_zte_mesh.main.auto_recover=0` to disable this check.
+
+Recovery requires a single registered G1612, a verified OMCI service, one
+forwarding FTTR port, and a live controller and observer with no fresh BSS
+reports. Over a continuous 120-second window, the port must transmit and
+receive only the observed heartbeat pattern (3–5 packets of 89 counted bytes).
+An idle port, a missing IP alone, other received traffic, another active port
+or a recent configuration push prevents recovery.
+
+The poller stops only the FTTR service for 35 seconds and starts it again
+using the saved optical settings. This interrupts the shared optical link.
+Attempts are at least five minutes apart and limited to two per rolling hour.
+Retry history lives in `/var/run/fttr-zte-mesh-recovery.json` and resets on
+reboot. Check `logread -e fttr-zte-mesh` for the stop and start events and
+`ubus call fttr-setup status` for the current node and synchronization state.
+
 ## Validation
 
 The deployment this change was derived from used H3C HM2004-DU, QWRT/Linux
@@ -84,6 +105,10 @@ an OpenWrt `ucode` executable. It mocks files, UCI, ubus and process dispatch.
 The provider tests cover stale/mismatched/ambiguous evidence, invalid/offline
 targets, batch deduplication, activation, explicit opt-out, dispatch failure
 and missing reports.
+
+Generate the recovery tests with `python3 tests/recovery-tests.py /tmp/recovery-test.uc`
+and run `ucode /tmp/recovery-test.uc`. These exercise the observation window,
+suppression conditions and retry budget with simulated counters and services.
 
 The four C programs were cross-compiled for aarch64/musl; package/image builds
 for additional targets and long-running FTTR recovery remain to be exercised.
