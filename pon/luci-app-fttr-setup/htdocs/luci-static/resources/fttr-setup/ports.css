@@ -163,6 +163,11 @@
 .fttr-optics-row { border-top: 1px solid var(--fttr-outline); margin-top: 1rem; padding-top: 1rem; }
 .fttr-note { margin-top: 1rem; }
 .fttr-card a.btn { margin-top: 1rem; }
+.fttr-simple a.fttr-device-ip {
+	text-decoration: underline;
+	text-underline-offset: .2em;
+	overflow-wrap: anywhere;
+}
 .fttr-simple .fttr-device-name {
 	padding: 0;
 	border: 0;

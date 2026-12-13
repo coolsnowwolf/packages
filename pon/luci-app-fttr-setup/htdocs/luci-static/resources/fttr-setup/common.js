@@ -95,7 +95,7 @@ function page(title, sections) {
 	state.refresh();
 	poll.add(state.refresh, 10);
 	return E('div', { class: 'fttr-simple' }, [
-		E('link', { rel: 'stylesheet', href: L.resource('fttr-setup/ports.css') + '?v=20' }),
+		E('link', { rel: 'stylesheet', href: L.resource('fttr-setup/ports.css') + '?v=21' }),
 		E('h2', {}, _('FTTR Setup')),
 		E('p', { class: 'fttr-page-label' }, title),
 		feedback, freshness, pane

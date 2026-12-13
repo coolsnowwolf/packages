@@ -3,6 +3,7 @@
 'require fttr-setup.common as fttr';
 'require rpc';
 'require ui';
+'require validation';
 
 const { power, summary, errors } = fttr;
 const apply = rpc.declare({ object: 'fttr-setup', method: 'apply', params: [ 'serial' ] });
@@ -24,6 +25,18 @@ const syncAllLabel = _('Sync All Sub-routers');
 function badge(online) {
 	return E('span', { class: online ? 'fttr-online' : 'fttr-offline' },
 		online ? _('Online') : _('Offline'));
+}
+
+function managementLink(ip) {
+	if (typeof ip !== 'string' || !ip || ip === '0.0.0.0' || ip === '::')
+		return '—';
+
+	const v4 = validation.parseIPv4(ip);
+	const host = v4 ? v4.join('.') : validation.parseIPv6(ip) ? '[' + ip + ']' : null;
+	return host ? E('a', {
+		class: 'fttr-device-ip', href: 'http://' + host + '/',
+		target: '_blank', rel: 'noopener noreferrer'
+	}, ip) : '—';
 }
 
 function routerIcon() {
@@ -124,7 +137,7 @@ function deviceTable(data, action, editName, busy) {
 			E('td', { class: 'td' }, router.serial ? edit : '—'),
 			E('td', { class: 'td' }, badge(router.online)),
 			E('td', { class: 'td' }, power(router.rx)),
-			E('td', { class: 'td' }, router.ip || '—'),
+			E('td', { class: 'td' }, managementLink(router.ip)),
 			E('td', { class: 'td', 'aria-live': 'polite', title: mesh ? _('Reported SSID names only; passwords are not read back.') : '' }, waitingForManagement ?
 				E('span', { class: 'fttr-management-wait' }, [
 					sync, E('span', { class: 'fttr-management-spinner', 'aria-hidden': 'true' })
