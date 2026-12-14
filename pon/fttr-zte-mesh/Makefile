@@ -13,7 +13,7 @@ define Package/fttr-zte-mesh
   CATEGORY:=Network
   SUBMENU:=PON
   TITLE:=ZTE Mesh integration for FTTR setup
-  DEPENDS:=@aarch64 +openwrt-fttr +zte-mesh +rpcd-mod-ucode +ucode +ucode-mod-fs +ucode-mod-uci +ucode-mod-ubus
+  DEPENDS:=@aarch64 +openwrt-fttr +zte-mesh +rpcd +rpcd-mod-ucode +ucode +ucode-mod-fs +ucode-mod-uci +ucode-mod-ubus
 endef
 
 define Package/fttr-zte-mesh/description
