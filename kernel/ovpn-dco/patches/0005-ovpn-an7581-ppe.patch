@@ -1,0 +1,378 @@
+Subject: [PATCH] ovpn: connect AN7581 DCO peers to PPE and prefer NEON GHASH
+
+Only P2P UDP sessions with EIP93 AES-128/256-GCM may use the 5.4
+BSP adapter. Keep nonce allocation, key rotation and replay checks
+in DCO. Submit an RX buffer only after authentication and RPF.
+
+Signed-off-by: coolsnowwolf <coolsnowwolf@gmail.com>
+---
+--- a/drivers/net/ovpn/crypto.h
++++ b/drivers/net/ovpn/crypto.h
+@@ -10,6 +10,15 @@
+ #ifndef _NET_OVPN_OVPNCRYPTO_H_
+ #define _NET_OVPN_OVPNCRYPTO_H_
+ 
++#if IS_ENABLED(CONFIG_AIROHA_AN7581_ETH) && IS_ENABLED(CONFIG_NF_FLOW_TABLE)
++#if defined(__has_include)
++#if __has_include(<linux/airoha-ovpn.h>)
++#include <linux/airoha-ovpn.h>
++#define OVPN_AN7581
++#endif
++#endif
++#endif
++
+ #include "pktid.h"
+ #include "proto.h"
+ 
+@@ -36,6 +45,9 @@
+ };
+ 
+ struct ovpn_crypto_key_slot {
++#ifdef OVPN_AN7581
++	bool airoha;
++#endif
+ 	u8 key_id;
+ 
+ 	struct crypto_aead *encrypt;
+--- a/drivers/net/ovpn/crypto_aead.c
++++ b/drivers/net/ovpn/crypto_aead.c
+@@ -147,6 +147,27 @@
+ }
+ #endif
+ 
++#ifdef OVPN_AN7581
++/* DCO owns the whole linear skb throughout this async request. Only opt
++ * in when the cache-aligned mapping stays inside the data allocation.
++ * Ordinary requests and fragmented or shared buffers use the usual SG.
++ */
++static void ovpn_airoha_dma(struct aead_request *req, struct sk_buff *skb,
++			    const struct ovpn_crypto_key_slot *ks)
++{
++	unsigned long tag = (unsigned long)skb->data + OVPN_AAD_SIZE;
++
++	if (!ks->airoha)
++		return;
++	req->base.flags |= AIROHA_EIP93_OVPN;
++	if (!skb_shared(skb) && !skb_cloned(skb) && !skb_is_nonlinear(skb) &&
++	    IS_ALIGNED(tag, 4) &&
++	    round_down(tag, ARCH_DMA_MINALIGN) >= (unsigned long)skb->head &&
++	    PTR_ALIGN(skb_tail_pointer(skb), ARCH_DMA_MINALIGN) <= skb_end_pointer(skb))
++		req->base.flags |= AIROHA_EIP93_DIRECT;
++}
++#endif
++
+ int ovpn_aead_encrypt(struct ovpn_peer *peer, struct ovpn_crypto_key_slot *ks,
+ 		      struct sk_buff *skb)
+ {
+@@ -251,6 +272,9 @@
+ 	aead_request_set_crypt(req, sg, sg,
+ 			       skb->len - ovpn_aead_encap_overhead(ks), iv);
+ 	aead_request_set_ad(req, OVPN_AAD_SIZE);
++#ifdef OVPN_AN7581
++	ovpn_airoha_dma(req, skb, ks);
++#endif
+ 
+ 	/* encrypt it */
+ 	return crypto_aead_encrypt(req);
+@@ -351,6 +375,9 @@
+ 	aead_request_set_crypt(req, sg, sg, payload_len + tag_size, iv);
+ 
+ 	aead_request_set_ad(req, OVPN_AAD_SIZE);
++#ifdef OVPN_AN7581
++	ovpn_airoha_dma(req, skb, ks);
++#endif
+ 
+ 	/* decrypt it */
+ 	return crypto_aead_decrypt(req);
+@@ -368,7 +395,9 @@
+ 
+ 	if (READ_ONCE(eip93) && !mask) {
+ 		/* EIP93 handles AES-CTR. The GCM template handles GHASH. */
+-		aead = crypto_alloc_aead("gcm_base(ctr(aes-eip93),ghash-generic)", 0, 0);
++		aead = crypto_alloc_aead("gcm_base(ctr(aes-eip93),ghash-neon)", 0, 0);
++		if (IS_ERR(aead))
++			aead = crypto_alloc_aead("gcm_base(ctr(aes-eip93),ghash-generic)", 0, 0);
+ 		if (IS_ERR(aead) && PTR_ERR(aead) == -ENOENT)
+ 			aead = crypto_alloc_aead("gcm_base(ctr(aes-eip93),ghash-lib)", 0, 0);
+ 		if (!IS_ERR(aead))
+@@ -496,6 +525,14 @@
+ 		goto destroy_ks;
+ 	}
+ 
++#ifdef OVPN_AN7581
++	/* Keep the data keys entirely in the crypto layer. */
++	ks->airoha = kc->cipher_alg == OVPN_CIPHER_ALG_AES_GCM &&
++		(kc->encrypt.cipher_key_size == 16 || kc->encrypt.cipher_key_size == 32) &&
++		kc->decrypt.cipher_key_size == kc->encrypt.cipher_key_size &&
++		strstr(crypto_tfm_alg_driver_name(crypto_aead_tfm(ks->encrypt)), "aes-eip93") &&
++		strstr(crypto_tfm_alg_driver_name(crypto_aead_tfm(ks->decrypt)), "aes-eip93");
++#endif
+ 	memcpy(ks->nonce_tail_xmit, kc->encrypt.nonce_tail,
+ 	       OVPN_NONCE_TAIL_SIZE);
+ 	memcpy(ks->nonce_tail_recv, kc->decrypt.nonce_tail,
+--- a/drivers/net/ovpn/peer.h
++++ b/drivers/net/ovpn/peer.h
+@@ -62,6 +62,9 @@
+  * @keepalive_work: used to schedule keepalive sending
+  */
+ struct ovpn_peer {
++#ifdef OVPN_AN7581
++	u32 airoha_session;
++#endif
+ 	struct ovpn_priv *ovpn;
+ 	netdevice_tracker dev_tracker;
+ 	u32 id;
+--- a/drivers/net/ovpn/peer.c
++++ b/drivers/net/ovpn/peer.c
+@@ -704,6 +704,9 @@
+ 			return;
+ 
+ 		RCU_INIT_POINTER(peer->ovpn->peer, NULL);
++#ifdef OVPN_AN7581
++		an7581_ovpn_leave(peer->ovpn->dev);
++#endif
+ 		/* in P2P mode the carrier is switched off when the peer is
+ 		 * deleted so that third party protocols can react accordingly
+ 		 */
+@@ -1004,6 +1007,11 @@
+ {
+ 	LLIST_HEAD(release_list);
+ 	struct ovpn_peer *tmp;
++#ifdef OVPN_AN7581
++	static atomic_t session = ATOMIC_INIT(0);
++
++	peer->airoha_session = atomic_inc_return(&session);
++#endif
+ 
+ 	spin_lock_bh(&ovpn->lock);
+ 	/* in p2p mode it is possible to have a single peer only, therefore the
+--- a/drivers/net/ovpn/main.c
++++ b/drivers/net/ovpn/main.c
+@@ -20,8 +20,8 @@
+ #include "ovpnpriv.h"
+ #include "main.h"
+ #include "netlink.h"
+-#include "io.h"
+ #include "peer.h"
++#include "io.h"
+ #include "proto.h"
+ #include "tcp.h"
+ #include "udp.h"
+@@ -104,13 +104,54 @@
+ #endif
+ }
+ 
++#ifdef OVPN_AN7581
++static int ovpn_airoha_check(struct flow_offload_hw_path *path)
++{
++	struct ovpn_priv *ovpn = netdev_priv(path->dev);
++	struct ovpn_crypto_key_slot *ks;
++	struct ovpn_socket *sock;
++	struct ovpn_peer *peer;
++	int ret = -EOPNOTSUPP;
++
++	if (path->flags || ovpn->mode != OVPN_MODE_P2P)
++		return ret;
++	rcu_read_lock();
++	peer = rcu_dereference(ovpn->peer);
++	if (!peer || !peer->airoha_session)
++		goto out;
++	sock = rcu_dereference(peer->sock);
++	if (!sock || sock->sk->sk_protocol != IPPROTO_UDP)
++		goto out;
++	ks = rcu_dereference(peer->crypto.slots[READ_ONCE(peer->crypto.primary_idx)]);
++	if (!ks || !ks->airoha)
++		goto out;
++	an7581_ovpn_header(path, peer->airoha_session);
++	ret = 0;
++out:
++	rcu_read_unlock();
++	return ret;
++}
++#endif
++
++#ifdef OVPN_AN7581
++#define ovpn_netdev_ops ovpn_airoha_ops.netdev
++static const struct an7581_ovpn_ops ovpn_airoha_ops = {
++	.xmit = ovpn_airoha_xmit,
++	.netdev = {
++	.ndo_flow_offload_check = ovpn_airoha_check,
++	.ndo_flow_offload	= an7581_ovpn_flow,
++#else
+ static const struct net_device_ops ovpn_netdev_ops = {
++#endif
+ 	.ndo_init		= ovpn_net_init,
+ 	.ndo_uninit		= ovpn_net_uninit,
+ 	.ndo_start_xmit		= ovpn_net_xmit,
+ #if LINUX_VERSION_CODE < KERNEL_VERSION(6, 9, 0)
+ 	.ndo_get_stats64	= dev_get_tstats64,
+ #endif
++#ifdef OVPN_AN7581
++	},
++#endif
+ };
+ 
+ static const struct device_type ovpn_type = {
+--- a/drivers/net/ovpn/io.h
++++ b/drivers/net/ovpn/io.h
+@@ -22,6 +22,9 @@
+ #define OVPN_KEEPALIVE_SIZE 16
+ extern const unsigned char ovpn_keepalive_message[OVPN_KEEPALIVE_SIZE];
+ 
++#ifdef OVPN_AN7581
++int ovpn_airoha_xmit(struct sk_buff *skb, struct net_device *dev, u32 session);
++#endif
+ netdev_tx_t ovpn_net_xmit(struct sk_buff *skb, struct net_device *dev);
+ 
+ void ovpn_recv(struct ovpn_peer *peer, struct sk_buff *skb);
+--- a/drivers/net/ovpn/io.c
++++ b/drivers/net/ovpn/io.c
+@@ -57,7 +57,8 @@
+ /* Called after decrypt to write the IP packet to the device.
+  * This method is expected to manage/free the skb.
+  */
+-static void ovpn_netdev_write(struct ovpn_peer *peer, struct sk_buff *skb)
++static void ovpn_netdev_write(struct ovpn_peer *peer, struct sk_buff *skb,
++			      const struct ovpn_crypto_key_slot *ks)
+ {
+ 	unsigned int pkt_len;
+ 	int ret;
+@@ -90,7 +91,14 @@
+ 
+ 	/* cause packet to be "received" by the interface */
+ 	pkt_len = skb->len;
+-	ret = gro_cells_receive(&peer->ovpn->gro_cells, skb);
++#ifdef OVPN_AN7581
++	/* Authentication, packet ID and RPF have all passed at this point. */
++	if (ks->airoha && peer->airoha_session &&
++	    an7581_ovpn_rx(skb, peer->airoha_session))
++		ret = NET_RX_SUCCESS;
++	else
++#endif
++		ret = gro_cells_receive(&peer->ovpn->gro_cells, skb);
+ 	if (likely(ret == NET_RX_SUCCESS)) {
+ 		/* update RX stats with the size of decrypted packet */
+ 		ovpn_peer_stats_increment_rx(&peer->vpn_stats, pkt_len);
+@@ -194,7 +202,7 @@
+ 		goto drop;
+ 	}
+ 
+-	ovpn_netdev_write(peer, skb);
++	ovpn_netdev_write(peer, skb, ks);
+ 	/* skb is passed to upper layer - don't free it */
+ 	skb = NULL;
+ drop:
+@@ -285,6 +293,11 @@
+ 
+ 	switch (sock->sk->sk_protocol) {
+ 	case IPPROTO_UDP:
++#ifdef OVPN_AN7581
++		if (ks->airoha && peer->airoha_session && !skb->destructor &&
++		    sock->sk->sk_family == AF_INET)
++			skb_set_owner_w(skb, sock->sk);
++#endif
+ 		ovpn_udp_send_skb(peer, sock->sk, skb);
+ 		break;
+ 	case IPPROTO_TCP:
+@@ -354,6 +367,39 @@
+ 	ovpn_peer_put(peer);
+ }
+ 
++#ifdef OVPN_AN7581
++/* This is called only for a validated linear L3 skb on a noqueue P2P
++ * device. Keep the peer reference through the handoff to DCO, even when
++ * another peer replaces it after PPE checked the original generation.
++ */
++int ovpn_airoha_xmit(struct sk_buff *skb, struct net_device *dev, u32 session)
++{
++	struct ovpn_priv *ovpn = netdev_priv(dev);
++	struct ovpn_peer *peer;
++
++	nf_reset_ct(skb);
++	if (unlikely(!session || ovpn->mode != OVPN_MODE_P2P ||
++		     skb_is_gso(skb) || skb_shared(skb) ||
++		     ovpn_ip_check_protocol(skb) != skb->protocol))
++		goto drop;
++	peer = ovpn_peer_get_by_dst(ovpn, skb);
++	if (unlikely(!peer))
++		goto drop;
++	if (unlikely(peer->airoha_session != session)) {
++		ovpn_peer_put(peer);
++		goto drop;
++	}
++	skb_mark_not_on_list(skb);
++	ovpn_peer_stats_increment_tx(&peer->vpn_stats, skb->len);
++	ovpn_send(ovpn, skb, peer);
++	return NET_XMIT_SUCCESS;
++drop:
++	dev_dstats_tx_dropped(dev);
++	kfree_skb(skb);
++	return NET_XMIT_DROP;
++}
++#endif
++
+ /* Send user data to the network
+  */
+ netdev_tx_t ovpn_net_xmit(struct sk_buff *skb, struct net_device *dev)
+--- a/drivers/net/ovpn/netlink.c
++++ b/drivers/net/ovpn/netlink.c
+@@ -26,6 +26,26 @@
+ 
+ MODULE_ALIAS_GENL_FAMILY(OVPN_FAMILY_NAME);
+ 
++#ifdef OVPN_AN7581
++/* PPE stores a peer generation, never a key. Preserve live flows across
++ * ordinary AES rekeys. Withdraw them if DCO changes the cipher/provider
++ * or removes the primary key.
++ */
++static void ovpn_airoha_revalidate(struct ovpn_peer *peer)
++{
++	const struct ovpn_crypto_state *cs = &peer->crypto;
++	const struct ovpn_crypto_key_slot *ks;
++	bool eligible;
++
++	rcu_read_lock();
++	ks = rcu_dereference(cs->slots[READ_ONCE(cs->primary_idx)]);
++	eligible = ks && ks->airoha;
++	rcu_read_unlock();
++	if (!eligible)
++		an7581_ovpn_leave(peer->ovpn->dev);
++}
++#endif
++
+ /**
+  * ovpn_get_dev_from_attrs - retrieve the ovpn private data from the netdevice
+  *			     a netlink message is targeting
+@@ -1067,6 +1087,10 @@
+ 		goto out;
+ 	}
+ 
++#ifdef OVPN_AN7581
++	if (peer->airoha_session && pkr.slot == OVPN_KEY_SLOT_PRIMARY)
++		ovpn_airoha_revalidate(peer);
++#endif
+ 	netdev_dbg(ovpn->dev, "new key installed (id=%u) for peer %u\n",
+ 		   pkr.key.key_id, peer_id);
+ out:
+@@ -1220,6 +1244,10 @@
+ 	}
+ 
+ 	ovpn_crypto_key_slots_swap(&peer->crypto);
++#ifdef OVPN_AN7581
++	if (peer->airoha_session)
++		ovpn_airoha_revalidate(peer);
++#endif
+ 	ovpn_peer_put(peer);
+ 
+ 	return 0;
+@@ -1263,6 +1291,10 @@
+ 	}
+ 
+ 	ovpn_crypto_key_slot_delete(&peer->crypto, slot);
++#ifdef OVPN_AN7581
++	if (peer->airoha_session && slot == OVPN_KEY_SLOT_PRIMARY)
++		ovpn_airoha_revalidate(peer);
++#endif
+ 	ovpn_peer_put(peer);
+ 
+ 	return 0;
