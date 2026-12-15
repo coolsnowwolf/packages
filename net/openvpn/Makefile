@@ -10,7 +10,7 @@ include $(TOPDIR)/rules.mk
 PKG_NAME:=openvpn
 
 PKG_VERSION:=2.7.4
-PKG_RELEASE:=4
+PKG_RELEASE:=5
 
 PKG_SOURCE_URL:=\
 	https://build.openvpn.net/downloads/releases/ \
@@ -54,7 +54,8 @@ define Package/openvpn/Default
 	   +OPENVPN_$(1)_ENABLE_LZ4:liblz4 \
 	   +OPENVPN_$(1)_ENABLE_IPROUTE2:ip \
 	   +OPENVPN_$(1)_ENABLE_DCO:libnl-genl \
-	   +OPENVPN_$(1)_ENABLE_DCO:kmod-ovpn-backports \
+	   +(OPENVPN_$(1)_ENABLE_DCO&&OVPN_IN_TREE):kmod-ovpn \
+	   +(OPENVPN_$(1)_ENABLE_DCO&&!OVPN_IN_TREE):kmod-ovpn-backports \
 	   $(3)
   EXTRA_DEPENDS:=$(if $(call OPENVPN_NSS_ENABLED,$(1)),kmod-qca-nss-ovpn-12)
   VARIANT:=$(1)
