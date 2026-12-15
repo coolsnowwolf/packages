@@ -10,7 +10,12 @@ include $(TOPDIR)/rules.mk
 PKG_NAME:=openvpn
 
 PKG_VERSION:=2.7.4
-PKG_RELEASE:=7
+ifeq ($(CONFIG_TARGET_airoha_an7581)$(CONFIG_LINUX_5_4),yy)
+  AN7581_OVPN_PATCHES:=./patches-an7581-5.4
+  PKG_RELEASE:=7
+else
+  PKG_RELEASE:=6
+endif
 
 PKG_SOURCE_URL:=\
 	https://build.openvpn.net/downloads/releases/ \
@@ -40,6 +45,13 @@ PKG_CONFIG_DEPENDS+=$(foreach variant,$(OPENVPN_VARIANTS),CONFIG_OPENVPN_$(varia
 endif
 
 include $(INCLUDE_DIR)/package.mk
+
+ifneq ($(AN7581_OVPN_PATCHES),)
+  define Build/Patch
+	$(call Build/Patch/Default)
+	$(call PatchDir,$(PKG_BUILD_DIR),$(AN7581_OVPN_PATCHES),an7581-5.4/)
+  endef
+endif
 
 define Package/openvpn/Default
   TITLE:=Open source VPN solution using $(2)
