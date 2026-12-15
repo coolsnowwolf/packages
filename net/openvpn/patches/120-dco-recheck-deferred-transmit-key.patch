@@ -1,0 +1,32 @@
+Subject: [PATCH] openvpn: wake DCO at the deferred transmit key deadline
+
+Rapid rekeys with an idle control socket can leave DCO transmitting on
+the previous key until the next negotiation. Set a wakeup when the new
+primary TLS key is installed as the secondary DCO slot. Keep authentication,
+key selection and key installation in the existing TLS and DCO code.
+
+Signed-off-by: coolsnowwolf <coolsnowwolf@gmail.com>
+---
+--- a/src/openvpn/forward.c
++++ b/src/openvpn/forward.c
+@@ -228,6 +228,20 @@
+      */
+     check_dco_key_status(c);
+ 
++    /* DCO data packets do not wake the TLS event loop. Re-evaluate the
++     * new key when its normal defer window ends, even on a quiet control
++     * socket. Otherwise the peer may retire our previous transmit key
++     * before the next TLS event gives us a chance to swap slots.
++     */
++    if (dco_enabled(&c->options) && c->c2.tls_multi->dco_peer_id != -1)
++    {
++        const struct key_state *ks = get_primary_key(c->c2.tls_multi);
++        if (ks->dco_status == DCO_INSTALLED_SECONDARY && ks->auth_deferred_expire > now)
++        {
++            context_reschedule_sec(c, ks->auth_deferred_expire - now);
++        }
++    }
++
+     if (wakeup)
+     {
+         context_reschedule_sec(c, wakeup);
