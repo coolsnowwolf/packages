@@ -1,0 +1,36 @@
+Subject: [PATCH] dco_linux: report the kernel version for built-in ovpn
+
+A built-in ovpn driver can register its generic netlink family without
+creating /sys/module/ovpn. Look up the family in a dump of registered
+families so that a version query cannot trigger module autoload.
+Keep the version file lookup for backported modules.
+
+Signed-off-by: coolsnowwolf <coolsnowwolf@gmail.com>
+
+--- a/src/openvpn/dco_linux.c
++++ b/src/openvpn/dco_linux.c
+@@ -47,2 +47,3 @@
+ #include <netlink/netlink.h>
++#include <netlink/cache.h>
+ #include <netlink/genl/genl.h>
+@@ -1307,3 +1308,19 @@
+     {
+-        return "N/A";
++        /* Built-in ovpn can lack a sysfs directory. Enumerate registered
++         * families because resolving by name can trigger module autoload. */
++        struct nl_sock *sock = nl_socket_alloc();
++        struct nl_cache *families;
++        version = "N/A";
++        if (sock && genl_connect(sock) == 0 && genl_ctrl_alloc_cache(sock, &families) == 0)
++        {
++            struct genl_family *family = genl_ctrl_search_by_name(families, OVPN_FAMILY_NAME);
++            if (family)
++            {
++                version = dco_version_string_in_tree(gc);
++                genl_family_put(family);
++            }
++            nl_cache_free(families);
++        }
++        nl_socket_free(sock);
++        return version;
+     }
