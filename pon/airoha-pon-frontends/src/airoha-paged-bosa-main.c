@@ -121,6 +121,31 @@ static int bosa_load_calibration(struct airoha_paged_bosa *bosa)
 	data = nvmem_cell_read(cell, &cell_size);
 	if (IS_ERR(data))
 		return PTR_ERR(data);
+	/* HG5580A can carry the original UX3363 BDBOB register image.
+	 * This format has no APONCAL CRC. Require the exact container size,
+	 * both lengths and the chip marker before using its native payload.
+	 */
+	if (device_property_read_bool(dev, "fiberhome,bdbob-calibration") &&
+	    cell_size == 0x800 && !memcmp(data, "fiberhomebdbob", 14)) {
+		size_t i;
+
+		header_size = AIROHA_BOSA_CAL_HEADER_SIZE;
+		payload_length = cell_size - header_size;
+		if (get_unaligned_le32(data + 0x70) != payload_length ||
+		    get_unaligned_le32(data + 0x78) != header_size) {
+			ret = -EINVAL;
+			goto out;
+		}
+		for (i = 0; i + 6 <= 0x100; i++)
+			if (!memcmp(data + i, "ux3363", 6))
+				break;
+		if (i + 6 > 0x100) {
+			ret = -ENODEV;
+			goto out;
+		}
+		bosa->calibration_id = AIROHA_BOSA_CAL_UX3363;
+		goto copy_payload;
+	}
 	if (cell_size < AIROHA_BOSA_CAL_HEADER_SIZE ||
 	    memcmp(data, AIROHA_BOSA_CAL_MAGIC, 8)) {
 		ret = -EINVAL;
@@ -149,6 +174,7 @@ static int bosa_load_calibration(struct airoha_paged_bosa *bosa)
 		ret = -ENODEV;
 		goto out;
 	}
+copy_payload:
 	bosa->calibration = devm_kmemdup(dev, data + header_size,
 	                                 payload_length, GFP_KERNEL);
 	if (!bosa->calibration) {
