@@ -9,7 +9,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=i2c-tools
 PKG_VERSION:=4.4
-PKG_RELEASE:=2
+PKG_RELEASE:=3
 
 PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.xz
 PKG_SOURCE_URL:=@KERNEL/software/utils/i2c-tools
@@ -22,7 +22,8 @@ PKG_CPE_ID:=cpe:/a:i2c-tools_project:i2c-tools
 
 PKG_BUILD_PARALLEL:=1
 PYTHON3_PKG_BUILD:=0
-PKG_BUILD_DEPENDS:=python-setuptools/host
+PKG_BUILD_DEPENDS:=PACKAGE_python3-smbus:python-setuptools/host
+PKG_CONFIG_DEPENDS:=CONFIG_PACKAGE_python3-smbus
 
 include $(INCLUDE_DIR)/package.mk
 include ../../lang/python/python3-package.mk
@@ -80,7 +81,6 @@ define Build/Compile
 		STAGING_DIR="$(STAGING_DIR)" \
 		LDFLAGS="$(TARGET_LDFLAGS)" \
 		CFLAGS="$(TARGET_CFLAGS)"
-	$(call Py3Build/Compile)
 endef
 
 define Build/InstallDev
@@ -89,9 +89,15 @@ define Build/InstallDev
 	$(CP) $(PKG_BUILD_DIR)/lib/libi2c.{a,so*} $(1)/usr/lib/
 endef
 
-define Build/Install
+ifneq ($(CONFIG_PACKAGE_python3-smbus),)
+  Hooks/Compile/Post += Py3Build/Compile
+
+  define Build/Install
+	# The wheel installer refuses to overwrite files from a previous build.
+	$(RM) -r $(PKG_INSTALL_DIR)$(PYTHON3_PKG_DIR)
 	$(call Py3Build/Install)
-endef
+  endef
+endif
 
 define Package/libi2c/install
 	$(INSTALL_DIR) $(1)/usr/lib
