@@ -112,6 +112,14 @@ PKG_INSTALL:=1
 PKG_BUILD_PARALLEL:=1
 PKG_BUILD_DEPENDS:=python3/host
 
+# Only BSP trees providing the Airoha ESP module can select it.
+SCAN_DEPS = $(TOPDIR)/target/linux/airoha/modules.mk
+ifneq ($(shell grep -s '^define KernelPackage/esp-hw-offload-airoha$$' $(SCAN_DEPS)),)
+AIROHA_ESP_DEPENDS:= \
+	+TARGET_airoha_an7581&&LINUX_5_4:kmod-esp-hw-offload-airoha \
+	+TARGET_airoha_an7581&&LINUX_7_3:kmod-esp-hw-offload-airoha
+endif
+
 include $(INCLUDE_DIR)/package.mk
 # strongswan-mod-mysql needs iconv
 include $(INCLUDE_DIR)/nls.mk
@@ -134,8 +142,7 @@ $(call Package/strongswan/Default)
   DEPENDS:= +libpthread +!TARGET_airoha_an7581:ip +TARGET_airoha_an7581:ip-full \
 	+kmod-ipsec +kmod-ipsec4 +IPV6:kmod-ipsec6 \
 	+TARGET_airoha_an7581&&IPV6:xfrm \
-	+TARGET_airoha_an7581&&LINUX_5_4:kmod-esp-hw-offload-airoha \
-	+TARGET_airoha_an7581&&LINUX_7_3:kmod-esp-hw-offload-airoha
+	$(AIROHA_ESP_DEPENDS)
 endef
 
 # Select the client at build time to avoid a runtime dependency cycle.
@@ -405,7 +412,7 @@ $(call Package/strongswan/description/Default)
 endef
 
 # Mirror the menuconfig selection for apk without a circular dependency.
-ifeq ($(CONFIG_TARGET_airoha_an7581),y)
+ifeq ($(if $(AIROHA_ESP_DEPENDS),$(CONFIG_TARGET_airoha_an7581)),y)
   Package/strongswan-swanctl/install-if:=strongswan kmod-esp-hw-offload-airoha
 endif
 
