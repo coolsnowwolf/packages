@@ -12,6 +12,7 @@ on:
     branches:
       - master
     paths:
+      - '.github/actions/**'
       - 'Makefile'
       - 'src/**'
       - 'scripts/**'
@@ -108,6 +109,13 @@ jobs:
       - name: Checkout source
         uses: actions/checkout@v6
 
+      - name: Prepare SDK image
+        id: sdk
+        uses: ./.github/actions/sdk-failsafe
+        with:
+          arch: ${{ matrix.arch }}
+          sdk: ${{ matrix.sdk }}
+
       - name: Build packages with OpenWrt SDK
         shell: bash
         run: |
@@ -116,9 +124,13 @@ jobs:
           cp -a Makefile src scripts feed/vmlinux-btf/
           [ ! -f README.md ] || cp -a README.md feed/vmlinux-btf/
 
-          image="docker.io/openwrt/sdk:${{ matrix.arch }}-${{ matrix.sdk }}"
-          echo "Pulling SDK image ${image}..."
-          docker pull "${image}"
+          image="${{ steps.sdk.outputs.image }}"
+          if [ "${{ steps.sdk.outputs.source }}" = "upstream" ]; then
+            echo "Pulling SDK image ${image}..."
+            docker pull "${image}"
+          else
+            echo "Using local failsafe SDK image ${image}"
+          fi
 
           docker run --rm \
             --user root \

@@ -1,0 +1,53 @@
+name: OpenWrt SDK failsafe
+description: >-
+  Use the official openwrt/sdk image when the exact release tag is published.
+  Otherwise rebuild the same version locally from the official SDK tarball.
+inputs:
+  arch:
+    description: OpenWrt package architecture
+    required: true
+  sdk:
+    description: Exact OpenWrt release version
+    required: true
+outputs:
+  source:
+    description: "'upstream' or 'official-tarball'"
+    value: ${{ steps.resolve.outputs.source }}
+  image:
+    description: Docker image reference for this SDK
+    value: ${{ steps.resolve.outputs.image }}
+runs:
+  using: composite
+  steps:
+    - name: Resolve SDK image
+      id: resolve
+      shell: bash
+      env:
+        SDK_ARCH: ${{ inputs.arch }}
+        SDK_VERSION: ${{ inputs.sdk }}
+      run: |
+        set -euo pipefail
+        [[ "$SDK_ARCH" =~ ^[A-Za-z0-9_.-]+$ ]] || { echo "::error::Invalid SDK architecture: $SDK_ARCH"; exit 1; }
+        [[ "$SDK_VERSION" =~ ^[0-9]+[.][0-9]+[.][0-9]+$ ]] || { echo "::error::Expected a stable OpenWrt version, got: $SDK_VERSION"; exit 1; }
+
+        upstream="docker.io/openwrt/sdk:${SDK_ARCH}-${SDK_VERSION}"
+        local_image="openwrt-sdk-official:${SDK_ARCH}-${SDK_VERSION}"
+        available=false
+        for attempt in 1 2 3; do
+          if docker buildx imagetools inspect "$upstream" >/dev/null 2>&1; then
+            available=true
+            break
+          fi
+          [ "$attempt" -eq 3 ] || sleep 2
+        done
+
+        if [ "$available" = "true" ]; then
+          echo "Using official SDK image ${upstream}"
+          echo "source=upstream" >> "$GITHUB_OUTPUT"
+          echo "image=${upstream}" >> "$GITHUB_OUTPUT"
+        else
+          echo "::warning::SDK image ${upstream} is not published; building ${SDK_VERSION} from the official tarball."
+          bash "${GITHUB_ACTION_PATH}/build-official-sdk-image.sh" "$SDK_ARCH" "$SDK_VERSION" "$local_image"
+          echo "source=official-tarball" >> "$GITHUB_OUTPUT"
+          echo "image=${local_image}" >> "$GITHUB_OUTPUT"
+        fi
