@@ -9,7 +9,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=strongswan
 PKG_VERSION:=6.0.7
-PKG_RELEASE:=9
+PKG_RELEASE:=10
 
 PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.bz2
 PKG_SOURCE_URL:=https://download.strongswan.org/ https://download2.strongswan.org/
@@ -102,6 +102,8 @@ PKG_MOD_AVAILABLE:= \
 	xcbc
 
 PKG_CONFIG_DEPENDS:= \
+	CONFIG_TARGET_airoha_an7581 \
+	CONFIG_LINUX_5_4 \
 	CONFIG_STRONGSWAN_ROUTING_TABLE \
 	CONFIG_STRONGSWAN_ROUTING_TABLE_PRIO \
 	CONFIG_STRONGSWAN_INCLUDE_INSECURE \
@@ -123,6 +125,10 @@ endif
 include $(INCLUDE_DIR)/package.mk
 # strongswan-mod-mysql needs iconv
 include $(INCLUDE_DIR)/nls.mk
+
+ifeq ($(if $(AIROHA_ESP_DEPENDS),$(CONFIG_TARGET_airoha_an7581)$(CONFIG_LINUX_5_4)),yy)
+TARGET_CPPFLAGS += -DAN7581_SOE
+endif
 
 define Package/strongswan/Default
   SUBMENU:=VPN
