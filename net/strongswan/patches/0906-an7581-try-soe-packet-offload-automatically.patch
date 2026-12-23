@@ -1,82 +1,221 @@
 From: coolsnowwolf <coolsnowwolf@gmail.com>
-Subject: [PATCH] charon: prefer packet offload on AN7581 BSP when SOE is available
+Subject: [PATCH] charon: resolve AN7581 SOE defaults for each CHILD_SA
 
-Select auto for children with no explicit hw_offload on the AN7581
-5.4 BSP only. Keep the netlink interface feature check and let each
-individual SA fall back to the regular XFRM path when necessary.
-Use the largest supported replay window for a tunnel with no explicit
-setting so reordered packets from parallel peers remain in the window.
+Allow VICI connections to load before the PPPoE device is ready.
+Select automatic offload and a 256-packet tunnel replay window only
+for unset defaults when a working SOE is present. Keep per-direction
+SA and policy decisions together through rekey, fallback and teardown.
+Report accepted packet SAs separately from PPE flow admission. Leave
+the PPPoE switches, bridge resolution and FOE binding to the kernel.
 
 Signed-off-by: coolsnowwolf <coolsnowwolf@gmail.com>
 ---
+--- a/src/libcharon/config/child_cfg.h
++++ b/src/libcharon/config/child_cfg.h
+@@ -424,6 +424,13 @@
+ 
+ 	/** Enable automatic forwarding of certain ICMP errors */
+ 	OPT_FORWARD_ICMP = (1<<11),
++#ifdef AN7581_SOE
++	/** Resolve implicit packet offload when a CHILD_SA is created. */
++	OPT_SOE_AUTO = (1<<12),
++
++	/** The tunnel has no per-child or global replay window override. */
++	OPT_SOE_WINDOW = (1<<13),
++#endif
+ };
+ 
+ /**
 --- a/src/libcharon/plugins/vici/vici_config.c
 +++ b/src/libcharon/plugins/vici/vici_config.c
-@@ -2210,10 +2210,34 @@
- 	}
- }
+@@ -1971,6 +1971,13 @@
+ 		{ "per_cpu_sas",		parse_opt_cpus,		&child->cfg.options					},
+ 	};
  
 +#ifdef AN7581_SOE
-+/* An unloaded or faulted SOE must not change the generic default. Check
-+ * once per CHILD_SA definition, before parsing any explicit hw_offload.
-+ * The driver starts the engine only when it installs the first SA. */
-+static bool soe_ready(void)
-+{
-+	FILE *file;
-+	char status[80];
-+	bool ready = FALSE;
-+
-+	file = fopen("/sys/module/airoha_an7581_eth/parameters/soe_stats", "r");
-+	if (file)
++	if (streq(name, "hw_offload"))
 +	{
-+		ready = fgets(status, sizeof(status), file) &&
-+				strpfx(status, "present=1 ") && strstr(status, " fault=0 ");
-+		fclose(file);
++		child->cfg.options &= ~OPT_SOE_AUTO;
 +	}
-+	return ready;
-+}
 +#endif
 +
- CALLBACK(children_sn, bool,
- 	peer_data_t *peer, vici_message_t *message, vici_parse_context_t *ctx,
- 	char *name)
- {
-+#ifdef AN7581_SOE
-+	bool soe_available = soe_ready();
-+#endif
- 	child_data_t child = {
- 		.request = peer->request,
- 		.proposals = linked_list_create(),
-@@ -2221,6 +2245,9 @@
+ 	return parse_rules(rules, countof(rules), name, value,
+ 					   &child->request->reply);
+ }
+@@ -2221,6 +2228,10 @@
  		.remote_ts = linked_list_create(),
  		.replay_window = REPLAY_UNDEFINED,
  		.cfg = {
 +#ifdef AN7581_SOE
-+			.hw_offload = soe_available ? HW_OFFLOAD_AUTO : HW_OFFLOAD_NO,
++			.options = OPT_SOE_AUTO,
++			.hw_offload = HW_OFFLOAD_AUTO,
 +#endif
  			.mode = MODE_TUNNEL,
  			.lifetime = {
  				.time = {
-@@ -2266,6 +2293,20 @@
+@@ -2266,6 +2277,16 @@
  		add_default_proposals(child.proposals, PROTO_ESP);
  	}
  
 +#ifdef AN7581_SOE
-+	/* Allow for reordering from parallel ESP processing on the peer.
-+	 * Use the 256-packet hardware window only for an unset default.
-+	 * Retain every explicit per-child or global value. */
 +	if (child.replay_window == REPLAY_UNDEFINED &&
 +		child.cfg.mode == MODE_TUNNEL &&
 +		(child.cfg.hw_offload == HW_OFFLOAD_AUTO ||
 +		 child.cfg.hw_offload == HW_OFFLOAD_PACKET) &&
-+		!lib->settings->get_str(lib->settings, "%s.replay_window", NULL, lib->ns) &&
-+		soe_available)
++		!lib->settings->get_str(lib->settings, "%s.replay_window", NULL, lib->ns))
 +	{
-+		child.replay_window = 256;
++		child.cfg.options |= OPT_SOE_WINDOW;
 +	}
 +#endif
  	check_lifetimes(&child.cfg.lifetime);
  
  	log_child_data(&child, name);
+--- a/src/libcharon/sa/child_sa.c
++++ b/src/libcharon/sa/child_sa.c
+@@ -59,6 +59,11 @@
+ 	 * Public interface of child_sa_t.
+ 	 */
+ 	child_sa_t public;
++#ifdef AN7581_SOE
++	/** The two directions can fall back independently. */
++	hw_offload_t offload[2];
++	bool soe_window;
++#endif
+ 
+ 	/**
+ 	 * address of us
+@@ -959,6 +964,16 @@
+ 	return status;
+ }
+ 
++/** Use the same effective mode to install and remove each policy. */
++static hw_offload_t policy_offload(private_child_sa_t *this, bool inbound)
++{
++#ifdef AN7581_SOE
++	return this->offload[!!inbound];
++#else
++	return this->config->get_hw_offload(this->config);
++#endif
++}
++
+ /**
+  * Install the given SA in the kernel
+  */
+@@ -1114,7 +1129,7 @@
+ 		.cpi = cpi,
+ 		.encap = this->encap,
+ 		.cpu = this->per_cpu ? this->cpu : CPU_ID_MAX,
+-		.hw_offload = this->config->get_hw_offload(this->config),
++		.hw_offload = policy_offload(this, inbound),
+ 		.mark = this->config->get_set_mark(this->config, inbound),
+ 		.esn = esn,
+ 		.copy_df = !this->config->has_option(this->config, OPT_NO_COPY_DF),
+@@ -1133,7 +1148,19 @@
+ 		sa.mark.value = inbound ? this->mark_in.value : this->mark_out.value;
+ 	}
+ 
++#ifdef AN7581_SOE
++	if (this->soe_window)
++	{
++		sa.replay_window = 256;
++	}
++#endif
+ 	status = charon->kernel->add_sa(charon->kernel, &id, &sa);
++#ifdef AN7581_SOE
++	if (status == SUCCESS)
++	{
++		this->offload[!!inbound] = sa.hw_offload;
++	}
++#endif
+ 
+ 	if (src != this->my_addr && src != this->other_addr)
+ 	{
+@@ -1254,7 +1281,7 @@
+ 		.type = type,
+ 		.prio = priority,
+ 		.manual_prio = manual_prio,
+-		.hw_offload = this->config->get_hw_offload(this->config),
++		.hw_offload = policy_offload(this, TRUE),
+ 		.src = other_addr,
+ 		.dst = my_addr,
+ 		.sa = my_sa,
+@@ -1292,7 +1319,7 @@
+ 		.type = type,
+ 		.prio = priority,
+ 		.manual_prio = manual_prio,
+-		.hw_offload = this->config->get_hw_offload(this->config),
++		.hw_offload = policy_offload(this, FALSE),
+ 		.src = my_addr,
+ 		.dst = other_addr,
+ 		.pcpu_acquires = this->per_cpu,
+@@ -1370,7 +1397,7 @@
+ 		.type = type,
+ 		.prio = priority,
+ 		.manual_prio = manual_prio,
+-		.hw_offload = this->config->get_hw_offload(this->config),
++		.hw_offload = policy_offload(this, TRUE),
+ 		.src = other_addr,
+ 		.dst = my_addr,
+ 		.sa = my_sa,
+@@ -1407,7 +1434,7 @@
+ 		.type = type,
+ 		.prio = priority,
+ 		.manual_prio = manual_prio,
+-		.hw_offload = this->config->get_hw_offload(this->config),
++		.hw_offload = policy_offload(this, FALSE),
+ 		.src = my_addr,
+ 		.dst = other_addr,
+ 		.pcpu_acquires = this->per_cpu,
+@@ -2107,6 +2134,39 @@
+ 	free(this);
+ }
+ 
++#ifdef AN7581_SOE
++/* A connection may be loaded before PPPoE is up. Sample the provider
++ * once for this CHILD_SA, including on rekey. Each direction still goes
++ * through kernel-netlink's feature check on the actual outer device. */
++static void select_soe(private_child_sa_t *this, child_cfg_t *config)
++{
++	hw_offload_t mode = config->get_hw_offload(config);
++	bool automatic = config->has_option(config, OPT_SOE_AUTO);
++	bool window = config->has_option(config, OPT_SOE_WINDOW);
++
++	if (automatic || window)
++	{
++		FILE *file;
++		char status[96];
++		bool ready = FALSE;
++
++		file = fopen("/sys/module/airoha_an7581_eth/parameters/soe_stats", "r");
++		if (file)
++		{
++			ready = fgets(status, sizeof(status), file) &&
++					strpfx(status, "present=1 ") && strstr(status, " fault=0 ");
++			fclose(file);
++		}
++		if (automatic && !ready)
++		{
++			mode = HW_OFFLOAD_NO;
++		}
++		this->soe_window = ready && window;
++	}
++	this->offload[0] = this->offload[1] = mode;
++}
++#endif
++
+ /**
+  * Get proxy address for one side, if any
+  */
+@@ -2228,6 +2288,9 @@
+ 
+ 	this->config = config;
+ 	config->get_ref(config);
++#ifdef AN7581_SOE
++	select_soe(this, config);
++#endif
+ 
+ 	if (data->mark_in)
+ 	{
 --- a/src/libcharon/plugins/kernel_netlink/kernel_netlink_ipsec.c
 +++ b/src/libcharon/plugins/kernel_netlink/kernel_netlink_ipsec.c
 @@ -2274,6 +2274,25 @@
@@ -105,86 +244,17 @@ Signed-off-by: coolsnowwolf <coolsnowwolf@gmail.com>
  	if (status == NOT_FOUND && data->update)
  	{
  		DBG1(DBG_KNL, "allocated SPI not found anymore, try to add SAD entry");
---- a/src/libcharon/sa/child_sa.c
-+++ b/src/libcharon/sa/child_sa.c
-@@ -59,6 +59,10 @@
- 	 * Public interface of child_sa_t.
- 	 */
- 	child_sa_t public;
-+#ifdef AN7581_SOE
-+	/** The two directions can fall back independently. */
-+	bool software_sa[2];
-+#endif
- 
- 	/**
- 	 * address of us
-@@ -1134,6 +1138,12 @@
+@@ -2289,6 +2308,13 @@
+ 		goto failed;
  	}
  
- 	status = charon->kernel->add_sa(charon->kernel, &id, &sa);
 +#ifdef AN7581_SOE
-+	if (status == SUCCESS)
++	if (offload && (offload->flags & XFRM_OFFLOAD_PACKET))
 +	{
-+		this->software_sa[!!inbound] = sa.hw_offload == HW_OFFLOAD_NO;
++		DBG1(DBG_KNL, "installed %s packet SA on ifindex %d",
++			 data->inbound ? "RX" : "TX", offload->ifindex);
 +	}
 +#endif
+ 	status = SUCCESS;
  
- 	if (src != this->my_addr && src != this->other_addr)
- 	{
-@@ -1234,6 +1244,20 @@
- }
- 
- /**
-+ * Use the same effective mode to install and remove each policy.
-+ */
-+static hw_offload_t policy_offload(private_child_sa_t *this, bool inbound)
-+{
-+#ifdef AN7581_SOE
-+	if (this->software_sa[!!inbound])
-+	{
-+		return HW_OFFLOAD_NO;
-+	}
-+#endif
-+	return this->config->get_hw_offload(this->config);
-+}
-+
-+/**
-  * Install inbound policies: in, fwd
-  */
- static status_t install_policies_inbound(private_child_sa_t *this,
-@@ -1254,7 +1278,7 @@
- 		.type = type,
- 		.prio = priority,
- 		.manual_prio = manual_prio,
--		.hw_offload = this->config->get_hw_offload(this->config),
-+		.hw_offload = policy_offload(this, TRUE),
- 		.src = other_addr,
- 		.dst = my_addr,
- 		.sa = my_sa,
-@@ -1292,7 +1316,7 @@
- 		.type = type,
- 		.prio = priority,
- 		.manual_prio = manual_prio,
--		.hw_offload = this->config->get_hw_offload(this->config),
-+		.hw_offload = policy_offload(this, FALSE),
- 		.src = my_addr,
- 		.dst = other_addr,
- 		.pcpu_acquires = this->per_cpu,
-@@ -1370,7 +1394,7 @@
- 		.type = type,
- 		.prio = priority,
- 		.manual_prio = manual_prio,
--		.hw_offload = this->config->get_hw_offload(this->config),
-+		.hw_offload = policy_offload(this, TRUE),
- 		.src = other_addr,
- 		.dst = my_addr,
- 		.sa = my_sa,
-@@ -1407,7 +1431,7 @@
- 		.type = type,
- 		.prio = priority,
- 		.manual_prio = manual_prio,
--		.hw_offload = this->config->get_hw_offload(this->config),
-+		.hw_offload = policy_offload(this, FALSE),
- 		.src = my_addr,
- 		.dst = other_addr,
- 		.pcpu_acquires = this->per_cpu,
+ failed:
