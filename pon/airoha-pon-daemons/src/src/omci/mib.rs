@@ -115,6 +115,17 @@ struct ManagedEntity {
 }
 
 impl ManagedEntity {
+    fn vlan_filter(&self) -> (u8, &[[u8; 2]]) {
+        let attr = |index| self.attributes.get(&index).map(|a| a.value.as_slice());
+        let operation = attr(2).and_then(|v| v.first()).copied().unwrap_or(0);
+        let count = attr(3).and_then(|v| v.first()).copied().unwrap_or(0);
+        let (entries, _) = attr(1).unwrap_or_default().as_chunks::<2>();
+        (
+            operation,
+            &entries[..entries.len().min(count.min(12) as usize)],
+        )
+    }
+
     fn read_only(mut self, index: u8, value: Vec<u8>) -> Self {
         self.attributes.insert(
             index,
@@ -1389,38 +1400,23 @@ impl Mib {
         }
 
         /* A VLAN filter and the same-entity ANI bridge port select the GEM path together. */
-        for (entity_id, paths) in bridge_paths {
+        for (&entity_id, paths) in &bridge_paths {
             let Some(filter) = self.entities.get(&(CLASS_VLAN_TAGGING_FILTER, entity_id)) else {
-                snapshot.data_paths.extend(paths);
+                snapshot.service_paths.extend_from_slice(paths);
+                snapshot.data_paths.extend_from_slice(paths);
                 continue;
             };
-            let operation = filter
-                .attributes
-                .get(&2)
-                .and_then(|attr| attr.value.first())
-                .copied()
-                .unwrap_or(0);
-            let count = filter
-                .attributes
-                .get(&3)
-                .and_then(|attr| attr.value.first())
-                .copied()
-                .unwrap_or(0)
-                .min(12) as usize;
-            let Some(list) = filter.attributes.get(&1) else {
-                snapshot.data_paths.extend(paths);
-                continue;
-            };
+            let (operation, entries) = filter.vlan_filter();
             let before = snapshot.data_paths.len();
-            for entry in list.value.chunks_exact(2).take(count) {
-                let tci = u16::from_be_bytes([entry[0], entry[1]]);
+            for &entry in entries {
+                let tci = u16::from_be_bytes(entry);
                 match operation {
                     0x03 | 0x04 | 0x0f | 0x10 | 0x16 => {
                         let vlan_id = tci & 0x0fff;
                         if !(1..=4094).contains(&vlan_id) {
                             continue;
                         }
-                        for path in &paths {
+                        for path in paths {
                             let mut path = path.clone();
                             path.vlan_id = vlan_id;
                             if path.pbit_mask == 0 {
@@ -1431,7 +1427,7 @@ impl Mib {
                     }
                     0x07 | 0x08 | 0x11 | 0x12 => {
                         let pbit = ((tci >> 13) & 7) as u8;
-                        for path in &paths {
+                        for path in paths {
                             if path.pbit_mask == 0 || path.pbit_mask & (1 << pbit) != 0 {
                                 let mut path = path.clone();
                                 path.pbit_mask = 1 << pbit;
@@ -1443,11 +1439,14 @@ impl Mib {
                 }
             }
             if snapshot.data_paths.len() == before {
-                snapshot.data_paths.extend(paths);
+                snapshot.data_paths.extend_from_slice(paths);
             }
         }
 
         if !snapshot.data_paths.iter().any(|path| !path.multicast) {
+            snapshot
+                .service_paths
+                .extend(mapper_paths.values().cloned());
             snapshot.data_paths.extend(mapper_paths.into_values());
         }
         /*
@@ -1460,11 +1459,12 @@ impl Mib {
                 .iter()
                 .any(|current| current.multicast && current.gem_id == path.gem_id)
             {
+                snapshot.service_paths.push(path.clone());
                 snapshot.data_paths.push(path);
             }
         }
 
-        for (&(class_id, _), entity) in &self.entities {
+        for (&(class_id, entity_id), entity) in &self.entities {
             match class_id {
                 CLASS_GEM_PORT_NETWORK_CTP => {
                     snapshot.gem_ports += 1;
@@ -1481,52 +1481,29 @@ impl Mib {
                     }
                 }
                 CLASS_VLAN_TAGGING_FILTER => {
-                    let count = entity
-                        .attributes
-                        .get(&3)
-                        .and_then(|attr| attr.value.first())
-                        .copied()
-                        .unwrap_or(0)
-                        .min(12) as usize;
-                    snapshot.vlan_rules += count;
-                    // G.988 table 9.3.11-1: only positive VID/TCI filters
-                    // (actions h and j) advertise service VLANs. A bridge
-                    // or GEM pointer may not have been provisioned yet.
-                    let Some(op) = entity.attributes.get(&2).and_then(|a| a.value.first()) else {
-                        continue;
-                    };
-                    if !matches!(op, 0x03..=0x04 | 0x0b..=0x0c | 0x0f..=0x10 | 0x13..=0x14
-                        | 0x16..=0x17 | 0x1a..=0x1d | 0x20..=0x21)
-                    {
-                        continue;
-                    }
-                    if let Some(list) = entity.attributes.get(&1) {
-                        for &tci in list.value.as_chunks::<2>().0.iter().take(count) {
-                            let vid = u16::from_be_bytes(tci) & 0x0fff;
-                            if (1..=4094).contains(&vid) {
-                                snapshot.olt_vlan_ids.insert(vid);
-                            }
-                        }
-                    }
+                    let paths = bridge_paths.get(&entity_id).map_or(&[][..], Vec::as_slice);
+                    collect_filter_paths(entity, paths, &mut snapshot);
                 }
                 _ => {}
             }
         }
-        snapshot.data_paths.sort_by_key(|path| {
-            (
-                path.multicast,
-                path.vlan_id,
-                path.alloc_id,
-                path.gem_id,
-                path.pbit_mask,
-            )
-        });
-        snapshot.data_paths.dedup();
+        for paths in [&mut snapshot.data_paths, &mut snapshot.service_paths] {
+            paths.sort_by_key(|path| {
+                (
+                    path.multicast,
+                    path.vlan_id,
+                    path.alloc_id,
+                    path.gem_id,
+                    path.pbit_mask,
+                )
+            });
+            paths.dedup();
+        }
         /*
          * A VLAN Tagging Filter gains its role from the associated MAC bridge port.
          * The resolved GEM or Class 281 reference classifies unicast and multicast VLANs.
          */
-        for path in &snapshot.data_paths {
+        for path in &snapshot.service_paths {
             if !(1..=4094).contains(&path.vlan_id) {
                 continue;
             }
@@ -1670,6 +1647,61 @@ fn omci_text(value: &[u8]) -> String {
     String::from_utf8_lossy(&value[..end]).trim_end().to_owned()
 }
 
+// G.988 table 9.3.11-1. Resolve positive filters separately from the
+// kernel path selection, which may fall back to a wildcard for a full TCI.
+fn collect_filter_paths(
+    filter: &ManagedEntity,
+    paths: &[DataPathCandidate],
+    snapshot: &mut ProvisioningSnapshot,
+) {
+    let (operation, entries) = filter.vlan_filter();
+    snapshot.vlan_rules += entries.len();
+    let (match_vid, match_pbit) = match operation {
+        0x03 | 0x04 | 0x0f | 0x10 | 0x16 | 0x17 | 0x1c | 0x1d => (true, false),
+        0x07 | 0x08 | 0x11 | 0x12 | 0x18 | 0x19 | 0x1e | 0x1f => (false, true),
+        0x0b | 0x0c | 0x13 | 0x14 | 0x1a | 0x1b | 0x20 | 0x21 => (true, true),
+        0x00 | 0x02 | 0x15 => {
+            snapshot.service_paths.extend_from_slice(paths);
+            return;
+        }
+        _ => return,
+    };
+    for &entry in entries {
+        let tci = u16::from_be_bytes(entry);
+        let vlan_id = if match_vid {
+            tci & 0x0fff
+        } else {
+            DATA_PATH_VLAN_ANY
+        };
+        if match_vid {
+            if !(1..=4094).contains(&vlan_id) {
+                continue;
+            }
+            // A VID can be provisioned before its GEM or bridge exists.
+            snapshot.olt_vlan_ids.insert(vlan_id);
+        }
+        let mask = if match_pbit {
+            1 << (tci >> 13)
+        } else {
+            u8::MAX
+        };
+        for path in paths {
+            let pbit_mask = if path.pbit_mask == 0 {
+                mask
+            } else {
+                path.pbit_mask & mask
+            };
+            if pbit_mask != 0 {
+                snapshot.service_paths.push(DataPathCandidate {
+                    vlan_id,
+                    pbit_mask,
+                    ..path.clone()
+                });
+            }
+        }
+    }
+}
+
 fn collect_extended_vlan_ids(row: &[u8], output: &mut BTreeSet<u16>) {
     // A discard rule (three tags to remove) does not provide service.
     if row.len() != 16 || row[8] >> 6 == 3 {
@@ -1684,12 +1716,12 @@ fn collect_extended_vlan_ids(row: &[u8], output: &mut BTreeSet<u16>) {
         ]);
         // Ignore unused tag fields, default filters and copy/wildcard VIDs.
         let vid = if offset < 8 {
-            if word >> 28 > 8 {
+            if row[4] >> 4 == 15 || word >> 28 > 8 {
                 continue;
             }
             ((word >> 15) & 0x1fff) as u16
         } else {
-            if (word >> 16) & 0xf == 15 {
+            if (word >> 16) & 0xf > 10 {
                 continue;
             }
             ((word >> 3) & 0x1fff) as u16
@@ -2070,6 +2102,34 @@ mod tests {
     }
 
     #[test]
+    fn service_paths_intersect_tci_priority_with_mapper_ports() {
+        let paths = [0x05, 0x20].map(|pbit_mask| DataPathCandidate {
+            alloc_id: 1027,
+            gem_id: if pbit_mask == 0x05 { 1033 } else { 1034 },
+            vlan_id: DATA_PATH_VLAN_ANY,
+            pbit_mask,
+            multicast: false,
+        });
+        // VID 41 at priorities 0 and 5, 46 at 2 and 99 at unmapped priority 3.
+        let filter = ManagedEntity::default()
+            .read_write(1, vec![0, 41, 0xa0, 41, 0x40, 46, 0x60, 99])
+            .read_write(2, vec![0x0b])
+            .read_write(3, vec![4]);
+        let mut snapshot = ProvisioningSnapshot::default();
+        collect_filter_paths(&filter, &paths, &mut snapshot);
+        assert_eq!(snapshot.olt_vlan_ids, BTreeSet::from([41, 46, 99]));
+        assert_eq!(
+            snapshot
+                .service_paths
+                .iter()
+                .map(|p| (p.vlan_id, p.gem_id, p.pbit_mask))
+                .collect::<Vec<_>>(),
+            [(41, 1033, 1), (41, 1034, 32), (46, 1033, 4)]
+        );
+        assert!(snapshot.data_paths.is_empty());
+    }
+
+    #[test]
     fn extended_vlan_summary_skips_discard_and_unused_tags() {
         // Ignore stale VID fields on absent outer tags. Translate 41 to 46.
         let mut row = [0; 16];
@@ -2088,6 +2148,19 @@ mod tests {
         row[8] = 0xc0;
         collect_extended_vlan_ids(&row, &mut ids);
         assert!(ids.is_empty());
+
+        // An untagged rule ignores both filter VIDs. Only the active
+        // treatment adds a tag; a reserved priority does not add one.
+        for (chunk, word) in row.as_chunks_mut::<4>().0.iter_mut().zip([
+            8u32 << 28 | 7 << 15,
+            15 << 28 | 41 << 15,
+            11 << 16 | 9 << 3,
+            46 << 3,
+        ]) {
+            chunk.copy_from_slice(&word.to_be_bytes());
+        }
+        collect_extended_vlan_ids(&row, &mut ids);
+        assert_eq!(ids, BTreeSet::from([46]));
     }
 
     #[test]

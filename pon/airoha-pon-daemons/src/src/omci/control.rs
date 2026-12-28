@@ -336,7 +336,7 @@ fn status_for_link(inner: &Inner, carrier: Option<bool>, down_count: Option<u64>
         .map(u16::to_string)
         .collect::<Vec<_>>()
         .join(",");
-    let service_paths = candidates_json(&provisioning.data_paths);
+    let service_paths = candidates_json(&provisioning.service_paths);
     let active_alloc_id = data_path_active
         .then_some(inner.backend.active_alloc_id)
         .flatten()
@@ -624,13 +624,14 @@ mod tests {
         let status = StatusHub::new("omci-test", true);
         let mut snapshot = ProvisioningSnapshot::default();
         snapshot.olt_vlan_ids.insert(41);
-        snapshot.data_paths.push(DataPathCandidate {
+        snapshot.service_paths.push(DataPathCandidate {
             alloc_id: 1027,
             gem_id: 1033,
             vlan_id: 41,
             pbit_mask: 255,
             multicast: false,
         });
+        snapshot.data_paths.clone_from(&snapshot.service_paths);
         status.record_provisioning(snapshot, DataPathGraph::default(), BackendStatus::default());
         status.record_authentication_status(1, "accepted");
         status.record_transport_error(&io::Error::from(io::ErrorKind::Interrupted));
@@ -648,6 +649,7 @@ mod tests {
         assert_eq!(inner.authentication_status, None);
         assert_eq!(inner.authentication_meaning, "not-reported");
         assert!(inner.provisioning.olt_vlan_ids.is_empty());
+        assert!(inner.provisioning.service_paths.is_empty());
         assert!(inner.provisioning.data_paths.is_empty());
     }
 
