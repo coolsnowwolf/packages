@@ -166,10 +166,19 @@ function displayVlanIds(values) {
 		? values.vlan_ids.join(', ') : _('Not provisioned');
 }
 
+function transparentUnicast(values) {
+	// A kernel wildcard can also be the fallback for an unresolved filter.
+	return values.data_path_all_vlans === true && (!Array.isArray(values.service_paths) ||
+		values.service_paths.some(function(path) {
+			return validServicePath(path) && !path.multicast && path.vlan_id === 65535 &&
+				(path.pbit_mask === 0 || path.pbit_mask === 255);
+		}));
+}
+
 function displayOmciVlanIds(values) {
 	if (Array.isArray(values.vlan_ids) && values.vlan_ids.length > 0)
 		return values.vlan_ids.join(', ');
-	if (values.data_path_all_vlans === true)
+	if (transparentUnicast(values))
 		return _('Any VLAN (transparent)');
 	return _('Not provisioned');
 }
@@ -187,7 +196,7 @@ function displayOltVlanIds(values) {
 
 	if (vids.length)
 		return vids.join(', ');
-	return values.data_path_all_vlans === true ? _('Any VLAN (transparent)') : _('Not provisioned');
+	return transparentUnicast(values) ? _('Any VLAN (transparent)') : _('Not provisioned');
 }
 
 function displayMulticastVlanIds(values) {
@@ -339,14 +348,16 @@ function modeRows(mode) {
 	];
 }
 
+function validServicePath(path) {
+	return path && typeof path.multicast === 'boolean' &&
+		Number.isInteger(path.gem_id) && path.gem_id >= 0 && path.gem_id <= 65535 &&
+		Number.isInteger(path.alloc_id) && path.alloc_id >= 0 && path.alloc_id <= 65535 &&
+		Number.isInteger(path.pbit_mask) && path.pbit_mask >= 0 && path.pbit_mask <= 255 &&
+		(path.vlan_id === 65535 || isVlanId(path.vlan_id));
+}
+
 function servicePathRows(paths) {
-	return paths.filter(function(path) {
-		return path && typeof path.multicast === 'boolean' &&
-			Number.isInteger(path.gem_id) && path.gem_id >= 0 && path.gem_id <= 65535 &&
-			Number.isInteger(path.alloc_id) && path.alloc_id >= 0 && path.alloc_id <= 65535 &&
-			Number.isInteger(path.pbit_mask) && path.pbit_mask >= 0 && path.pbit_mask <= 255 &&
-			(path.vlan_id === 65535 || isVlanId(path.vlan_id));
-	}).map(function(path) {
+	return paths.filter(validServicePath).map(function(path) {
 		var kind = path.multicast ? _('Multicast') : _('Unicast');
 		var vlan = path.vlan_id === 65535 ? _('Any VLAN') : 'VLAN ' + path.vlan_id;
 		var fields = [];
