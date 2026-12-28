@@ -4,12 +4,12 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use super::config::{fixed_width, IdentityConfig};
 use super::protocol::{
-    attribute_bit, Request, Response, ACTION_CREATE, ACTION_DELETE, ACTION_GET,
-    ACTION_GET_ALL_ALARMS, ACTION_GET_ALL_ALARMS_NEXT, ACTION_GET_CURRENT_DATA, ACTION_GET_NEXT,
-    ACTION_MIB_RESET, ACTION_MIB_UPLOAD, ACTION_MIB_UPLOAD_NEXT, ACTION_SET, ACTION_SET_TABLE,
-    ACTION_SYNCHRONIZE_TIME, RESULT_ATTRIBUTE_FAILED, RESULT_COMMAND_NOT_SUPPORTED,
-    RESULT_INSTANCE_EXISTS, RESULT_PARAMETER_ERROR, RESULT_SUCCESS, RESULT_UNKNOWN_INSTANCE,
-    RESULT_UNKNOWN_ME,
+    attribute_bit, is_olt_request, Encoding, Request, Response, ACTION_CREATE, ACTION_DELETE,
+    ACTION_GET, ACTION_GET_ALL_ALARMS, ACTION_GET_ALL_ALARMS_NEXT, ACTION_GET_CURRENT_DATA,
+    ACTION_GET_NEXT, ACTION_MIB_RESET, ACTION_MIB_UPLOAD, ACTION_MIB_UPLOAD_NEXT, ACTION_SET,
+    ACTION_SET_TABLE, ACTION_SYNCHRONIZE_TIME, RESULT_ATTRIBUTE_FAILED,
+    RESULT_COMMAND_NOT_SUPPORTED, RESULT_INSTANCE_EXISTS, RESULT_PARAMETER_ERROR, RESULT_SUCCESS,
+    RESULT_UNKNOWN_INSTANCE, RESULT_UNKNOWN_ME,
 };
 use super::provisioning::{
     DataPathAttribute, DataPathCandidate, DataPathEntity, DataPathGraph, DataPathTableRow,
@@ -563,14 +563,7 @@ impl Mib {
             return Response::new(request, RESULT_UNKNOWN_ME);
         };
         debug_assert!(!definition.name.is_empty());
-        if !definition.supports_action(request.action) {
-            return Response::new(request, RESULT_COMMAND_NOT_SUPPORTED);
-        }
-        // Only OLT requests (AR=1, AK=0) may commit a Set. A response
-        // shares the action number and must not overwrite credentials status.
-        if matches!(request.action, ACTION_SET | ACTION_SET_TABLE)
-            && request.message_type & 0xe0 != 0x40
-        {
+        if !is_olt_request(request.message_type) || !definition.supports_action(request.action) {
             return Response::new(request, RESULT_COMMAND_NOT_SUPPORTED);
         }
 
@@ -881,6 +874,12 @@ impl Mib {
                 attribute.table_row_len.is_some(),
             ));
             cursor = end;
+        }
+
+        // Extended Set declares the exact attribute payload, unlike a
+        // fixed-size baseline message. The decoder already excluded any MIC.
+        if request.encoding == Encoding::Extended && cursor != request.content.len() {
+            return Response::new(request, RESULT_PARAMETER_ERROR);
         }
 
         if request.class_id == CLASS_ENHANCED_SECURITY_CONTROL && request.entity_id == 0 {
@@ -1790,6 +1789,9 @@ mod tests {
         // ONU-G Set of administrative state and credentials status together.
         let mut onu = [0, 2, 0x48, 0x0b, 1, 0, 0, 0, 0, 4, 0x04, 0x10, 0, 4];
         assert_eq!(update(&onu), Some(4));
+        onu[10] = 0; // Extra byte not accounted for by the status-only mask.
+        assert_eq!(update(&onu), None);
+        onu[10] = 0x04;
         onu[11] = 0;
         assert_eq!(update(&onu), None);
         onu[11] = 0x10;
@@ -2074,6 +2076,13 @@ mod tests {
         frame[8..20].copy_from_slice(&[0xa0, 46, 0, 41, 0, 46, 0, 0, 0xff, 0xff, 0, 99]);
         frame[32] = 0x0b;
         frame[33] = 5;
+        frame[2] = 0x24;
+        assert_eq!(
+            mib.dispatch(&Request::parse(&frame).unwrap()).result(),
+            Some(RESULT_COMMAND_NOT_SUPPORTED)
+        );
+        assert!(mib.provisioning_snapshot().olt_vlan_ids.is_empty());
+        frame[2] = 0x44;
         let create = Request::parse(&frame).unwrap();
         assert_eq!(mib.dispatch(&create).result(), Some(RESULT_SUCCESS));
         let snapshot = mib.provisioning_snapshot();
@@ -2092,6 +2101,15 @@ mod tests {
         }
         frame[10] = 0x10;
         mib.dispatch(&Request::parse(&frame).unwrap());
+        assert_eq!(
+            mib.provisioning_snapshot().olt_vlan_ids,
+            BTreeSet::from([41, 46])
+        );
+        frame[2] = 0x26;
+        assert_eq!(
+            mib.dispatch(&Request::parse(&frame).unwrap()).result(),
+            Some(RESULT_COMMAND_NOT_SUPPORTED)
+        );
         assert_eq!(
             mib.provisioning_snapshot().olt_vlan_ids,
             BTreeSet::from([41, 46])

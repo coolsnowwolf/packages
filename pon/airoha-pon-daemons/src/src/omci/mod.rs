@@ -58,8 +58,19 @@ fn cache_lookup(cache: &VecDeque<CachedResponse>, frame: &[u8]) -> Option<Respon
         .map(|entry| entry.response.clone())
 }
 
-fn cache_insert(cache: &mut VecDeque<CachedResponse>, frame: &[u8], response: &Response) {
-    if cache.len() == RESPONSE_CACHE_SIZE {
+fn cache_insert(
+    cache: &mut VecDeque<CachedResponse>,
+    request: &Request<'_>,
+    frame: &[u8],
+    response: &Response,
+) {
+    // The OLT may replay the same provisioning sequence after MIB Reset.
+    // Retain the reset response itself so a retry cannot undo the new MIB.
+    if request.action == protocol::ACTION_MIB_RESET
+        && response.result() == Some(protocol::RESULT_SUCCESS)
+    {
+        cache.clear();
+    } else if cache.len() == RESPONSE_CACHE_SIZE {
         cache.pop_front();
     }
     cache.push_back(CachedResponse {
@@ -183,7 +194,7 @@ pub fn run_agent(
                 let provisioning = mib.provisioning_snapshot();
                 backend.reconcile(&provisioning);
                 status.record_provisioning(provisioning, mib.data_path_graph(), backend.status());
-                cache_insert(&mut cache, cache_key, &response);
+                cache_insert(&mut cache, &request, cache_key, &response);
                 (response, false, attribute_value_changes)
             }
         };
@@ -225,6 +236,26 @@ mod tests {
     use super::*;
 
     #[test]
+    fn only_a_successful_mib_reset_expires_earlier_responses() {
+        let mut cache = VecDeque::new();
+        let mut mib = Mib::from_identity(&IdentityConfig::default());
+        let mut frame = [0; 44];
+        frame[..8].copy_from_slice(&[0, 1, 0x44, 10, 0, 84, 0, 1]);
+        let create = frame;
+        let request = Request::parse(&create).unwrap();
+        cache_insert(&mut cache, &request, &create, &mib.dispatch(&request));
+        for (mt, expected) in [(0x2f, 2), (0x4f, 0)] {
+            frame[..8].copy_from_slice(&[0, 2, mt, 10, 0, 2, 0, 0]);
+            let request = Request::parse(&frame).unwrap();
+            let response = mib.dispatch(&request);
+            assert_eq!(response.result(), Some(expected));
+            cache_insert(&mut cache, &request, &frame, &response);
+            assert_eq!(cache_lookup(&cache, &create).is_some(), expected != 0);
+            assert_eq!(cache_lookup(&cache, &frame), Some(response));
+        }
+    }
+
+    #[test]
     fn extended_retransmission_cannot_replay_an_earlier_verdict() {
         let mut cache = VecDeque::new();
         let mut mib = Mib::from_identity(&IdentityConfig::default());
@@ -235,7 +266,7 @@ mod tests {
                 return None;
             }
             let response = mib.dispatch(&request);
-            cache_insert(&mut cache, key, &response);
+            cache_insert(&mut cache, &request, key, &response);
             mib.loid_status_update(&request, &response)
         };
         let accepted = [0, 1, 0x48, 11, 1, 0, 0, 0, 0, 3, 0, 0x10, 1, 1, 2, 3, 4];

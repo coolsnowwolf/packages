@@ -93,6 +93,12 @@ impl fmt::Display for ParseError {
     }
 }
 
+// The actions implemented here are OLT requests with AR=1 and AK=0.
+// Replies share the same low five action bits (G.988, 11.2.2).
+pub fn is_olt_request(message_type: u8) -> bool {
+    message_type & 0xe0 == 0x40
+}
+
 impl<'a> Request<'a> {
     pub fn parse(frame: &'a [u8]) -> Result<Self, ParseError> {
         if frame.len() < 4 {
@@ -111,7 +117,7 @@ impl<'a> Request<'a> {
         // request. Check the request flags and fixed trailer prefix at
         // the expected offset (G.988 11.2.7, CPCS-SDU = 40).
         let extra_word = frame.len() == BASELINE_WITH_MIC_LEN + 4
-            && frame[2] & 0xe0 == 0x40
+            && is_olt_request(frame[2])
             && frame[40..44] == [0, 0, 0, 0x28];
         if frame.len() != BASELINE_LEN && frame.len() != BASELINE_WITH_MIC_LEN && !extra_word {
             return Err(ParseError::InvalidBaselineLength(frame.len()));
