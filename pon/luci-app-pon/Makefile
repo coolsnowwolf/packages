@@ -8,7 +8,7 @@ LUCI_DEPENDS:=+luci-base +airoha-ponctl +airoha-pond \
 	+mtd +ubi-utils +nand-utils +jshn +jsonfilter +airoha-pon-debug +luci-app-iptv \
 	+(TARGET_airoha_an7581||TARGET_airoha_an7583):luci-app-pon-setup
 PKG_VERSION:=0.1.0
-PKG_RELEASE:=13
+PKG_RELEASE:=14
 
 PKG_LICENSE:=Apache-2.0 GPL-2.0-only
 

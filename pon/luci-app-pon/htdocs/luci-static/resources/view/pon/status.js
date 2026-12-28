@@ -106,9 +106,11 @@ function displaySync(value) {
 	}
 }
 
-function displayAuthentication(value, loidConfigured) {
+function displayAuthentication(value, loidConfigured, serviceReady) {
 	if (value === 'not-reported' && loidConfigured === false)
 		return _('LOID is not configured');
+	if (value === 'not-reported' && loidConfigured && serviceReady)
+		return _('Service ready (LOID result unconfirmed)');
 
 	switch (value) {
 	case 'not-requested': return _('OLT did not request authentication');
@@ -170,6 +172,22 @@ function displayOmciVlanIds(values) {
 	if (values.data_path_all_vlans === true)
 		return _('Any VLAN (transparent)');
 	return _('Not provisioned');
+}
+
+function isVlanId(id) {
+	return Number.isInteger(id) && id >= 1 && id <= 4094;
+}
+
+function displayOltVlanIds(values) {
+	// Older pond versions only expose the three per-role lists.
+	var ids = Array.isArray(values.olt_vlan_ids) ? values.olt_vlan_ids :
+		[ values.vlan_ids, values.multicast_vlan_ids, values.igmp_upstream_vlan_ids ]
+			.filter(Array.isArray).flat();
+	var vids = Array.from(new Set(ids.filter(isVlanId))).sort(function(a, b) { return a - b; });
+
+	if (vids.length)
+		return vids.join(', ');
+	return values.data_path_all_vlans === true ? _('Any VLAN (transparent)') : _('Not provisioned');
 }
 
 function displayMulticastVlanIds(values) {
@@ -286,10 +304,13 @@ function loadStatus() {
 	});
 }
 
-function row(label, value) {
+function row(label, value, wrap) {
+	var style = wrap ? 'white-space: normal; overflow-wrap: anywhere' : '';
+
 	return E('tr', { 'class': 'tr' }, [
-		E('td', { 'class': 'td left', 'style': 'width: 42%' }, label),
-		E('td', { 'class': 'td left' }, value == null || value === '' ? _('Unknown') : String(value))
+		E('td', { 'class': 'td left', 'style': 'width: 42%; ' + style }, label),
+		E('td', { 'class': 'td left', 'style': style },
+			value == null || value === '' ? _('Unknown') : String(value))
 	]);
 }
 
@@ -318,7 +339,28 @@ function modeRows(mode) {
 	];
 }
 
-function renderLine(item) {
+function servicePathRows(paths) {
+	return paths.filter(function(path) {
+		return path && typeof path.multicast === 'boolean' &&
+			Number.isInteger(path.gem_id) && path.gem_id >= 0 && path.gem_id <= 65535 &&
+			Number.isInteger(path.alloc_id) && path.alloc_id >= 0 && path.alloc_id <= 65535 &&
+			Number.isInteger(path.pbit_mask) && path.pbit_mask >= 0 && path.pbit_mask <= 255 &&
+			(path.vlan_id === 65535 || isVlanId(path.vlan_id));
+	}).map(function(path) {
+		var kind = path.multicast ? _('Multicast') : _('Unicast');
+		var vlan = path.vlan_id === 65535 ? _('Any VLAN') : 'VLAN ' + path.vlan_id;
+		var fields = [];
+
+		if (!path.multicast && path.alloc_id !== 65535)
+			fields.push('Alloc-ID ' + path.alloc_id);
+		fields.push('GEM-ID ' + path.gem_id);
+		if (path.pbit_mask)
+			fields.push(_('P-bit mask %s').format('0x' + ('0' + path.pbit_mask.toString(16)).slice(-2)));
+		return row(kind + ' · ' + vlan, fields.join(' · '), true);
+	});
+}
+
+function renderLine(item, omci) {
 	var line = item.line || {};
 	var frontend = item.frontend || {};
 	var registration = item.registration || {};
@@ -327,6 +369,7 @@ function renderLine(item) {
 	var mode = getLineModes(item);
 	var title = _('PON line: %s (%s)').format(item.section['.name'], item.section.device || '-');
 	var main = modeRows(mode);
+	var paths = [];
 	var details;
 
 	if (item.error)
@@ -370,7 +413,14 @@ function renderLine(item) {
 			row(mode.shown === 'gpon' ? _('GTC state') : _('XGTC state'),
 				displaySync(line.xgtc_sync)),
 			row(_('ONU state'), displayOnuState(registration.onu_state)),
-			row(_('ONU-ID'), registration.onu_id_valid === true ? registration.onu_id : _('Not assigned')),
+			row(_('ONU-ID'), registration.onu_id_valid === true ? registration.onu_id : _('Not assigned'))
+		);
+		if (registration.onu_state === 'O5' && omci && omci.channel_available === true) {
+			main.push(row(_('OLT-provisioned VLAN IDs'), displayOltVlanIds(omci), true));
+			if (Array.isArray(omci.service_paths))
+				paths = servicePathRows(omci.service_paths);
+		}
+		main.push(
 			row(_('Kernel data path configured'), displayBoolean(datapath.data_path_configured)),
 			row(_('Service ready'), displayBoolean(datapath.service_ready)),
 			row(_('Upstream burst transmitter ready'), displayBoolean(registration.upstream_tx_armed))
@@ -400,12 +450,14 @@ function renderLine(item) {
 
 	return { mode: mode.shown, nodes: [
 		statusTable(title, main),
+		...(paths.length ? [ detailsTable(_('OLT-provisioned GEM / VLAN mappings'),
+			paths, 'omci-' + item.section['.name']) ] : []),
 		detailsTable(isEponMode(mode.shown) ? _('EPON line counters and diagnostics') :
 			_('ITU-T PON counters and diagnostics'), details, item.section['.name'])
 	] };
 }
 
-function renderOmci(item) {
+function renderOmci(item, serviceReady) {
 	var values = item.values;
 	var title = _('OMCI: %s (%s)').format(item.section['.name'], item.section.device || '-');
 
@@ -414,22 +466,23 @@ function renderOmci(item) {
 	return statusTable(title, [
 		row(_('OMCI channel online'), displayBoolean(values.channel_available)),
 		row(_('LOID configured locally'), displayBoolean(values.loid_configured)),
-		row(_('LOID authentication'), displayAuthentication(values.authentication_meaning, values.loid_configured)),
+		row(_('LOID authentication'), displayAuthentication(values.authentication_meaning,
+			values.loid_configured, serviceReady && values.channel_available === true), true),
 		row(_('OLT vendor ID'), values.olt_vendor_id),
 		row(_('OLT equipment ID'), values.olt_equipment_id),
 		row(_('OLT version'), values.olt_version),
 		row(_('Data path state'), displayBackendState(values.backend_state)),
 		row(_('Active Alloc-ID'), values.active_alloc_id),
 		row(_('Active GEM-ID'), values.active_gem_id),
-		row(_('OMCI VLAN IDs'), displayOmciVlanIds(values)),
-		row(_('Multicast downstream VLAN IDs'), displayMulticastVlanIds(values)),
+		row(_('OMCI VLAN IDs'), displayOmciVlanIds(values), true),
+		row(_('Multicast downstream VLAN IDs'), displayMulticastVlanIds(values), true),
 		row(_('IGMP upstream tag action'), displayIgmpTagControl(values)),
-		row(_('IGMP upstream VLAN IDs'), displayIgmpUpstreamVlanIds(values)),
+		row(_('IGMP upstream VLAN IDs'), displayIgmpUpstreamVlanIds(values), true),
 		row(_('OLT broadcast keys'), displayBroadcastKeys(values)),
 		row(_('Received OMCI messages'), values.rx_messages),
 		row(_('OMCI parse errors'), values.parse_errors),
 		...(values.parse_errors > 0 ? [
-			row(_('Last OMCI parse error'), values.last_parse_error || _('Error details unavailable'))
+			row(_('Last OMCI parse error'), values.last_parse_error || _('Error details unavailable'), true)
 		] : [])
 	]);
 }
@@ -469,16 +522,25 @@ function renderOam(item) {
 function renderStatus(data) {
 	var nodes = [];
 	var activeModes = {};
+	var omciByLine = Object.create(null);
+	var serviceReady = Object.create(null);
 
+	data.omci.forEach(function(item) {
+		if (!item.error)
+			omciByLine[item.section.line] = item.values;
+	});
 	data.lines.forEach(function(item) {
-		var rendered = renderLine(item);
+		var name = item.section['.name'];
+		var rendered = renderLine(item, omciByLine[name]);
 
-		activeModes[item.section['.name']] = rendered.mode;
+		activeModes[name] = rendered.mode;
+		serviceReady[name] = !item.error && item.registration && item.registration.onu_state === 'O5' &&
+			item.datapath && item.datapath.service_ready === true;
 		rendered.nodes.forEach(function(node) { nodes.push(node); });
 	});
 	data.omci.forEach(function(item) {
 		if (!isEponMode(activeModes[item.section.line || '']))
-			nodes.push(renderOmci(item));
+			nodes.push(renderOmci(item, serviceReady[item.section.line]));
 	});
 	data.oam.forEach(function(item) {
 		if (isEponMode(activeModes[item.section.line || '']))
