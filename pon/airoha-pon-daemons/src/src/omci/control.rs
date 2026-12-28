@@ -36,6 +36,7 @@ struct Event {
 #[derive(Debug)]
 struct Inner {
     interface: String,
+    carrier_down_count: Option<u64>,
     loid_configured: bool,
     rx_messages: u64,
     tx_messages: u64,
@@ -51,6 +52,25 @@ struct Inner {
     events: VecDeque<Event>,
 }
 
+impl Inner {
+    fn carrier_changed(&self, current: Option<u64>) -> bool {
+        matches!((self.carrier_down_count, current), (Some(old), Some(new)) if old != new)
+    }
+
+    // The MIB survives a link flap. The previous verdict and the published
+    // mapping must not survive into the next registration.
+    fn clear_registration(&mut self) {
+        self.authentication_status = None;
+        self.authentication_meaning = "not-reported";
+        self.provisioning = ProvisioningSnapshot {
+            enhanced_security: self.provisioning.enhanced_security,
+            ..Default::default()
+        };
+        self.data_path_graph = DataPathGraph::default();
+        self.backend = BackendStatus::default();
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct StatusHub {
     shared: Arc<Mutex<Inner>>,
@@ -61,6 +81,7 @@ impl StatusHub {
         let hub = Self {
             shared: Arc::new(Mutex::new(Inner {
                 interface: interface.to_owned(),
+                carrier_down_count: read_carrier_down_count(interface),
                 loid_configured,
                 rx_messages: 0,
                 tx_messages: 0,
@@ -80,8 +101,19 @@ impl StatusHub {
         hub
     }
 
-    pub fn record_rx(&self, request: &Request<'_>) {
+    /// Return true if the retransmission cache belongs to an earlier link.
+    pub fn record_rx(&self, request: &Request<'_>) -> bool {
         let mut inner = self.shared.lock().expect("status mutex poisoned");
+        // netif_carrier_off() need not take the interface down or cause
+        // ENETDOWN. The counter also catches flaps between status polls.
+        let count = read_carrier_down_count(&inner.interface);
+        let changed = inner.carrier_changed(count);
+        if changed {
+            inner.clear_registration();
+        }
+        if count.is_some() {
+            inner.carrier_down_count = count;
+        }
         inner.rx_messages += 1;
         inner.last_transaction = Some(Transaction {
             tci: request.tci,
@@ -104,6 +136,7 @@ impl StatusHub {
                 request.attribute_mask
             ),
         );
+        changed
     }
 
     pub fn record_tx(&self, request: &Request<'_>, result: Option<u8>, retransmission: bool) {
@@ -155,14 +188,10 @@ impl StatusHub {
 
     pub fn record_transport_error(&self, error: &io::Error) {
         if crate::transport::line_is_down(error) {
-            // Keep counters, events and the agent's MIB, but don't publish
-            // a previous registration as current while the link comes up.
-            let mut inner = self.shared.lock().expect("status mutex poisoned");
-            inner.authentication_status = None;
-            inner.authentication_meaning = "not-reported";
-            inner.provisioning = ProvisioningSnapshot::default();
-            inner.data_path_graph = DataPathGraph::default();
-            inner.backend = BackendStatus::default();
+            self.shared
+                .lock()
+                .expect("status mutex poisoned")
+                .clear_registration();
         }
         self.record_event("transport-error", error.to_string());
     }
@@ -243,12 +272,26 @@ fn write_events(stream: &mut UnixStream, status: &StatusHub, after: u64) -> io::
 }
 
 fn status_json(inner: &Inner) -> String {
-    let carrier = read_carrier(&inner.interface);
+    status_for_link(
+        inner,
+        read_carrier(&inner.interface),
+        read_carrier_down_count(&inner.interface),
+    )
+}
+
+fn status_for_link(inner: &Inner, carrier: Option<bool>, down_count: Option<u64>) -> String {
+    let data_path_active = carrier != Some(false) && !inner.carrier_changed(down_count);
+    let provisioning = if data_path_active {
+        &inner.provisioning
+    } else {
+        &ProvisioningSnapshot::default()
+    };
     let carrier_json = carrier
         .map(|value| value.to_string())
         .unwrap_or_else(|| "null".to_owned());
     let authentication_status = inner
         .authentication_status
+        .filter(|_| data_path_active)
         .map(|value| value.to_string())
         .unwrap_or_else(|| "null".to_owned());
     let last_transaction = inner
@@ -256,56 +299,44 @@ fn status_json(inner: &Inner) -> String {
         .as_ref()
         .map(transaction_json)
         .unwrap_or_else(|| "null".to_owned());
-    let vlan_ids = inner
-        .provisioning
+    let vlan_ids = provisioning
         .vlan_ids
         .iter()
         .map(u16::to_string)
         .collect::<Vec<_>>()
         .join(",");
-    let multicast_vlan_ids = inner
-        .provisioning
+    let multicast_vlan_ids = provisioning
         .multicast_vlan_ids
         .iter()
         .map(u16::to_string)
         .collect::<Vec<_>>()
         .join(",");
-    let igmp_upstream_vlan_ids = inner
-        .provisioning
+    let igmp_upstream_vlan_ids = provisioning
         .igmp_upstream_vlan_ids
         .iter()
         .map(u16::to_string)
         .collect::<Vec<_>>()
         .join(",");
-    let igmp_upstream_tag_controls = inner
-        .provisioning
+    let igmp_upstream_tag_controls = provisioning
         .igmp_upstream_tag_controls
         .iter()
         .map(u8::to_string)
         .collect::<Vec<_>>()
         .join(",");
-    let broadcast_key_indexes = inner
-        .provisioning
+    let broadcast_key_indexes = provisioning
         .broadcast_key_indexes
         .iter()
         .map(u8::to_string)
         .collect::<Vec<_>>()
         .join(",");
-    let data_path_active = carrier != Some(false);
     // Report OLT paths before the single-GEM optimization in the backend.
-    // Do not expose the full raw MIB or stale service rows on carrier loss.
-    let (olt_vlan_ids, service_paths) = if data_path_active {
-        let ids = inner
-            .provisioning
-            .olt_vlan_ids
-            .iter()
-            .map(u16::to_string)
-            .collect::<Vec<_>>()
-            .join(",");
-        (ids, candidates_json(&inner.provisioning.data_paths))
-    } else {
-        (String::new(), String::new())
-    };
+    let olt_vlan_ids = provisioning
+        .olt_vlan_ids
+        .iter()
+        .map(u16::to_string)
+        .collect::<Vec<_>>()
+        .join(",");
+    let service_paths = candidates_json(&provisioning.data_paths);
     let active_alloc_id = data_path_active
         .then_some(inner.backend.active_alloc_id)
         .flatten()
@@ -355,10 +386,14 @@ fn status_json(inner: &Inner) -> String {
         carrier_json,
         inner.loid_configured,
         authentication_status,
-        json_string(inner.authentication_meaning),
-        json_string(&inner.provisioning.olt_vendor_id),
-        json_string(&inner.provisioning.olt_equipment_id),
-        json_string(&inner.provisioning.olt_version),
+        json_string(if data_path_active {
+            inner.authentication_meaning
+        } else {
+            "not-reported"
+        }),
+        json_string(&provisioning.olt_vendor_id),
+        json_string(&provisioning.olt_equipment_id),
+        json_string(&provisioning.olt_version),
         inner.rx_messages,
         inner.tx_messages,
         inner.parse_errors,
@@ -367,10 +402,10 @@ fn status_json(inner: &Inner) -> String {
             .as_deref()
             .map(json_string)
             .unwrap_or_else(|| "null".to_owned()),
-        inner.provisioning.configured_tconts,
-        inner.provisioning.gem_ports,
-        inner.provisioning.gem_interworking_tps,
-        inner.provisioning.vlan_rules,
+        provisioning.configured_tconts,
+        provisioning.gem_ports,
+        provisioning.gem_interworking_tps,
+        provisioning.vlan_rules,
         vlan_ids,
         multicast_vlan_ids,
         olt_vlan_ids,
@@ -379,7 +414,7 @@ fn status_json(inner: &Inner) -> String {
         igmp_upstream_tag_controls,
         inner.provisioning.enhanced_security,
         broadcast_key_indexes,
-        inner.provisioning.data_paths.len(),
+        provisioning.data_paths.len(),
         data_path_all_vlans,
         json_string(backend_state),
         active_alloc_id,
@@ -556,6 +591,14 @@ fn json_string(value: &str) -> String {
     output
 }
 
+fn read_carrier_down_count(interface: &str) -> Option<u64> {
+    fs::read_to_string(format!("/sys/class/net/{interface}/carrier_down_count"))
+        .ok()?
+        .trim()
+        .parse()
+        .ok()
+}
+
 fn read_carrier(interface: &str) -> Option<bool> {
     let carrier = fs::read_to_string(format!("/sys/class/net/{interface}/carrier")).ok()?;
     match carrier.trim() {
@@ -606,6 +649,37 @@ mod tests {
         assert_eq!(inner.authentication_meaning, "not-reported");
         assert!(inner.provisioning.olt_vlan_ids.is_empty());
         assert!(inner.provisioning.data_paths.is_empty());
+    }
+
+    #[test]
+    fn carrier_loss_and_flaps_hide_stale_registration_but_keep_diagnostics() {
+        let status = StatusHub::new("omci-test", true);
+        status.record_authentication_status(1, "accepted");
+        status.record_parse_error("invalid baseline length 51");
+        let mut inner = status.shared.lock().unwrap();
+        inner.carrier_down_count = Some(5);
+        inner.provisioning.vlan_ids.insert(41);
+        inner.provisioning.olt_vlan_ids.insert(41);
+        inner.provisioning.enhanced_security = true;
+        inner.backend.active_gem_id = Some(1033);
+
+        for (carrier, count) in [(false, None), (false, Some(5)), (true, Some(6))] {
+            let json = status_for_link(&inner, Some(carrier), count);
+            assert!(json.contains(
+                r#""authentication_status":null,"authentication_meaning":"not-reported""#
+            ));
+            assert!(json.contains(r#""vlan_ids":[]"#));
+            assert!(json.contains(r#""olt_vlan_ids":[]"#));
+            assert!(json.contains(r#""active_gem_id":null"#));
+            assert!(json.contains(r#""enhanced_security":true"#));
+            assert!(json.contains(r#""last_parse_error":"invalid baseline length 51""#));
+        }
+        // A missing optional counter is not evidence of carrier loss.
+        for count in [None, Some(5)] {
+            let json = status_for_link(&inner, Some(true), count);
+            assert!(json.contains(r#""authentication_meaning":"accepted""#));
+            assert!(json.contains(r#""olt_vlan_ids":[41]"#));
+        }
     }
 
     #[test]

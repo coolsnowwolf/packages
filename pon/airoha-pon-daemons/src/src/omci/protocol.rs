@@ -162,10 +162,11 @@ impl<'a> Request<'a> {
         }
     }
 
-    // An RX-only suffix must not make a retransmission look like a new Set.
+    // Match the same baseline PDU whether the RX path supplied its MIC
+    // and/or an extra word. Neither is part of the decoded request.
     pub fn cache_key(&self, frame: &'a [u8]) -> &'a [u8] {
         match self.encoding {
-            Encoding::Baseline => &frame[..frame.len().min(BASELINE_WITH_MIC_LEN)],
+            Encoding::Baseline => &frame[..BASELINE_LEN],
             Encoding::Extended => frame,
         }
     }
@@ -438,12 +439,14 @@ mod tests {
         let request = Request::parse(&frame[..44]).unwrap();
         assert_eq!(Request::parse(&frame[..48]), Ok(request));
         assert_eq!(Request::parse(&frame[..52]), Ok(request));
-        assert_eq!(request.cache_key(&frame[..52]), &frame[..48]);
+        for len in [44, 48, 52] {
+            assert_eq!(request.cache_key(&frame[..len]), &frame[..44]);
+        }
         assert_eq!(Response::set_success(&request).as_bytes().len(), 44);
         frame[48..52].copy_from_slice(&[0xab, 0xcd, 0xef, 0x01]);
         let with_suffix = Request::parse(&frame[..52]).unwrap();
         assert_eq!(with_suffix.content, &frame[10..40]);
-        assert_eq!(with_suffix.cache_key(&frame[..52]), &frame[..48]);
+        assert_eq!(with_suffix.cache_key(&frame[..52]), &frame[..44]);
         for len in [43, 45, 46, 47, 49, 50, 51, 53] {
             assert_eq!(
                 Request::parse(&frame[..len]),

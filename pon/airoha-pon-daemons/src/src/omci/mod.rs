@@ -46,7 +46,7 @@ fn loid_status_name(class_id: u16, status: u8) -> &'static str {
 
 #[derive(Clone)]
 struct CachedResponse {
-    // The complete baseline request is the retransmission cache key.
+    // Receive-only trailer bytes are not part of the baseline request.
     request: Vec<u8>,
     response: Response,
 }
@@ -146,7 +146,9 @@ pub fn run_agent(
                 continue;
             }
         };
-        status.record_rx(&request);
+        if status.record_rx(&request) {
+            cache.clear();
+        }
 
         let cache_key = request.cache_key(received.bytes);
         let (response, retransmission, attribute_value_changes) = match cache_lookup(
