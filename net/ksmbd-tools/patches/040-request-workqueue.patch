@@ -1,0 +1,57 @@
+Subject: [PATCH] ksmbd: pass server request workqueue to the kernel
+
+Use the final reserved startup byte as in Linux 87d43ec02402.
+
+Signed-off-by: coolsnowwolf <coolsnowwolf@gmail.com>
+
+--- a/include/linux/ksmbd_server.h
++++ b/include/linux/ksmbd_server.h
+@@ -54,7 +54,8 @@
+ 	__s8	bind_interfaces_only;
+ 	__u32   max_ip_connections;	/* Number of maximum connection per ip address */
+ 	__s8	aapl_model[32];		/* AAPL model string for Finder icon, e.g. "Xserve" */
+-	__s8	reserved[467];		/* Reserved room */
++	__s8	reserved[466];		/* Reserved room */
++	__u8	request_wq_mode;
+ 	__u32	ifc_list_sz;
+ 	__s8	____payload[];
+ } __attribute__((packed));
+--- a/include/tools.h
++++ b/include/tools.h
+@@ -49,6 +49,7 @@
+ 	bool			bind_interfaces_only;
+ 	char			**interfaces;
+ 	unsigned long		file_max;
++	unsigned int		request_wq_mode;
+ 	unsigned int		smb2_max_read;
+ 	unsigned int		smb2_max_write;
+ 	unsigned int		smb2_max_trans;
+--- a/mountd/ipc.c
++++ b/mountd/ipc.c
+@@ -139,6 +139,7 @@
+ 	ev->ipc_timeout = global_conf.ipc_timeout;
+ 	ev->deadtime = global_conf.deadtime;
+ 	ev->file_max = global_conf.file_max;
++	ev->request_wq_mode = global_conf.request_wq_mode;
+ 	ev->smb2_max_read = global_conf.smb2_max_read;
+ 	ev->smb2_max_write = global_conf.smb2_max_write;
+ 	ev->smb2_max_trans = global_conf.smb2_max_trans;
+--- a/tools/config_parser.c
++++ b/tools/config_parser.c
+@@ -471,6 +471,16 @@
+ 		global_conf.root_dir = cp_get_group_kv_string(v);
+ 	}
+ 
++	global_conf.request_wq_mode = 0;
++	if (group_kv_steal(kv, "server request workqueue", &k, &v)) {
++		if (!g_ascii_strcasecmp(v, "unbound"))
++			global_conf.request_wq_mode = 1;
++		else if (g_ascii_strcasecmp(v, "percpu")) {
++			pr_err("server request workqueue must be percpu or unbound\n");
++			return -EINVAL;
++		}
++	}
++
+ 	if (group_kv_steal(kv, "smb2 max read", &k, &v)) {
+ 		global_conf.smb2_max_read = cp_memparse(v);
+ 	}

@@ -58,6 +58,8 @@ smb_header()
 			logger -p daemon.info -t 'ksmbd' "Legacy Protocols allowed, don't use this option for secure environments!"
 			printf "\tserver min protocol = NT1\n"
 			printf "\tserver signing = disabled\n"
+		else
+			printf "\tserver min protocol = SMB2_10\n"
 		fi
 		printf "\n[IPC$]\n\tguest ok = %s\n" "$( [ "$ALLOW_GUEST_IPC" -eq 1 ] && echo yes || echo no )"
 	} >> /var/etc/ksmbd/ksmbd.conf
