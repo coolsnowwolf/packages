@@ -10,7 +10,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use super::backend::BackendStatus;
 use super::protocol::Request;
-use super::provisioning::{DataPathGraph, ProvisioningSnapshot};
+use super::provisioning::{DataPathCandidate, DataPathGraph, ProvisioningSnapshot};
 
 const CONTROL_PROTOCOL_VERSION: u8 = 1;
 const EVENT_CAPACITY: usize = 256;
@@ -153,8 +153,18 @@ impl StatusHub {
         );
     }
 
-    pub fn record_transport_error(&self, error: &str) {
-        self.record_event("transport-error", error.to_owned());
+    pub fn record_transport_error(&self, error: &io::Error) {
+        if crate::transport::line_is_down(error) {
+            // Keep counters, events and the agent's MIB, but don't publish
+            // a previous registration as current while the link comes up.
+            let mut inner = self.shared.lock().expect("status mutex poisoned");
+            inner.authentication_status = None;
+            inner.authentication_meaning = "not-reported";
+            inner.provisioning = ProvisioningSnapshot::default();
+            inner.data_path_graph = DataPathGraph::default();
+            inner.backend = BackendStatus::default();
+        }
+        self.record_event("transport-error", error.to_string());
     }
 
     pub fn record_provisioning(
@@ -282,6 +292,20 @@ fn status_json(inner: &Inner) -> String {
         .collect::<Vec<_>>()
         .join(",");
     let data_path_active = carrier != Some(false);
+    // Report OLT paths before the single-GEM optimization in the backend.
+    // Do not expose the full raw MIB or stale service rows on carrier loss.
+    let (olt_vlan_ids, service_paths) = if data_path_active {
+        let ids = inner
+            .provisioning
+            .olt_vlan_ids
+            .iter()
+            .map(u16::to_string)
+            .collect::<Vec<_>>()
+            .join(",");
+        (ids, candidates_json(&inner.provisioning.data_paths))
+    } else {
+        (String::new(), String::new())
+    };
     let active_alloc_id = data_path_active
         .then_some(inner.backend.active_alloc_id)
         .flatten()
@@ -316,6 +340,7 @@ fn status_json(inner: &Inner) -> String {
             "\"tcont_count\":{},\"gem_port_count\":{},",
             "\"gem_iwtp_count\":{},\"vlan_rule_count\":{},",
             "\"vlan_ids\":[{}],\"multicast_vlan_ids\":[{}],",
+            "\"olt_vlan_ids\":[{}],\"service_paths\":[{}],",
             "\"igmp_upstream_vlan_ids\":[{}],",
             "\"igmp_upstream_tag_controls\":[{}],",
             "\"enhanced_security\":{},\"broadcast_key_indexes\":[{}],",
@@ -337,7 +362,10 @@ fn status_json(inner: &Inner) -> String {
         inner.rx_messages,
         inner.tx_messages,
         inner.parse_errors,
-        inner.last_parse_error.as_deref().map(json_string)
+        inner
+            .last_parse_error
+            .as_deref()
+            .map(json_string)
             .unwrap_or_else(|| "null".to_owned()),
         inner.provisioning.configured_tconts,
         inner.provisioning.gem_ports,
@@ -345,6 +373,8 @@ fn status_json(inner: &Inner) -> String {
         inner.provisioning.vlan_rules,
         vlan_ids,
         multicast_vlan_ids,
+        olt_vlan_ids,
+        service_paths,
         igmp_upstream_vlan_ids,
         igmp_upstream_tag_controls,
         inner.provisioning.enhanced_security,
@@ -379,9 +409,9 @@ fn transaction_json(transaction: &Transaction) -> String {
     )
 }
 
-fn data_path_json(inner: &Inner) -> String {
+fn candidates_json(paths: &[DataPathCandidate]) -> String {
     let mut candidates = String::new();
-    for (index, candidate) in inner.data_path_graph.candidates.iter().enumerate() {
+    for (index, candidate) in paths.iter().enumerate() {
         if index != 0 {
             candidates.push(',');
         }
@@ -400,6 +430,11 @@ fn data_path_json(inner: &Inner) -> String {
         );
     }
 
+    candidates
+}
+
+fn data_path_json(inner: &Inner) -> String {
+    let candidates = candidates_json(&inner.provisioning.data_paths);
     let mut entities = String::new();
     for (entity_index, entity) in inner.data_path_graph.entities.iter().enumerate() {
         if entity_index != 0 {
@@ -542,6 +577,38 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_new_registration_does_not_inherit_an_old_verdict() {
+        let status = StatusHub::new("omci-test", true);
+        let mut snapshot = ProvisioningSnapshot::default();
+        snapshot.olt_vlan_ids.insert(41);
+        snapshot.data_paths.push(DataPathCandidate {
+            alloc_id: 1027,
+            gem_id: 1033,
+            vlan_id: 41,
+            pbit_mask: 255,
+            multicast: false,
+        });
+        status.record_provisioning(snapshot, DataPathGraph::default(), BackendStatus::default());
+        status.record_authentication_status(1, "accepted");
+        status.record_transport_error(&io::Error::from(io::ErrorKind::Interrupted));
+        {
+            let inner = status.shared.lock().unwrap();
+            assert_eq!(inner.authentication_status, Some(1));
+            let json = status_json(&inner);
+            assert!(json.contains(r#""olt_vlan_ids":[41]"#));
+            assert!(
+                json.contains(r#""service_paths":[{"alloc_id":1027,"gem_id":1033,"vlan_id":41"#)
+            );
+        }
+        status.record_transport_error(&io::Error::from_raw_os_error(100)); // ENETDOWN
+        let inner = status.shared.lock().unwrap();
+        assert_eq!(inner.authentication_status, None);
+        assert_eq!(inner.authentication_meaning, "not-reported");
+        assert!(inner.provisioning.olt_vlan_ids.is_empty());
+        assert!(inner.provisioning.data_paths.is_empty());
+    }
+
+    #[test]
     fn last_parse_error_survives_event_rollover() {
         let status = StatusHub::new("omci-test", false);
         {
@@ -555,14 +622,17 @@ mod tests {
         {
             let inner = status.shared.lock().unwrap();
             assert!(!inner.events.iter().any(|event| event.kind == "parse-error"));
-            assert!(status_json(&inner).contains(
-                "\"last_parse_error\":\"invalid baseline length 43\""
-            ));
+            assert!(
+                status_json(&inner).contains("\"last_parse_error\":\"invalid baseline length 43\"")
+            );
             assert_eq!(inner.parse_errors, 1);
         }
         status.record_parse_error("unsupported OMCI device id 0x00");
         let inner = status.shared.lock().unwrap();
         assert_eq!(inner.parse_errors, 2);
-        assert_eq!(inner.last_parse_error.as_deref(), Some("unsupported OMCI device id 0x00"));
+        assert_eq!(
+            inner.last_parse_error.as_deref(),
+            Some("unsupported OMCI device id 0x00")
+        );
     }
 }

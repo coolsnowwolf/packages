@@ -529,6 +529,28 @@ impl Mib {
         }
     }
 
+    /// Report only a committed OLT Set. ONU-G may set other attributes
+    /// before Credentials status, so its value need not be content[0].
+    pub fn loid_status_update(&self, request: &Request<'_>, response: &Response) -> Option<u8> {
+        if request.action != ACTION_SET
+            || request.message_type & 0x20 != 0
+            || request.entity_id != 0
+            || response.result() != Some(RESULT_SUCCESS)
+        {
+            return None;
+        }
+        let index = match request.class_id {
+            CLASS_CTC_LOID_AUTH => 4,
+            CLASS_ONU_G => 12,
+            _ => return None,
+        };
+        if request.attribute_mask & attribute_bit(index)? == 0 {
+            return None;
+        }
+        let entity = self.entities.get(&(request.class_id, 0))?;
+        entity.attributes.get(&index)?.value.first().copied()
+    }
+
     fn entity_error(&self, request: &Request<'_>) -> Response {
         let result = if self.known_classes.contains(&request.class_id) {
             RESULT_UNKNOWN_INSTANCE
@@ -1431,6 +1453,25 @@ impl Mib {
                         .unwrap_or(0)
                         .min(12) as usize;
                     snapshot.vlan_rules += count;
+                    // G.988 table 9.3.11-1: only positive VID/TCI filters
+                    // (actions h and j) advertise service VLANs. A bridge
+                    // or GEM pointer may not have been provisioned yet.
+                    let Some(op) = entity.attributes.get(&2).and_then(|a| a.value.first()) else {
+                        continue;
+                    };
+                    if !matches!(op, 0x03..=0x04 | 0x0b..=0x0c | 0x0f..=0x10 | 0x13..=0x14
+                        | 0x16..=0x17 | 0x1a..=0x1d | 0x20..=0x21)
+                    {
+                        continue;
+                    }
+                    if let Some(list) = entity.attributes.get(&1) {
+                        for &tci in list.value.as_chunks::<2>().0.iter().take(count) {
+                            let vid = u16::from_be_bytes(tci) & 0x0fff;
+                            if (1..=4094).contains(&vid) {
+                                snapshot.olt_vlan_ids.insert(vid);
+                            }
+                        }
+                    }
                 }
                 _ => {}
             }
@@ -1517,6 +1558,11 @@ impl Mib {
                 snapshot.igmp_upstream_vlan_ids.insert(vlan_id);
             }
         }
+        snapshot.olt_vlan_ids.extend(&snapshot.vlan_ids);
+        snapshot.olt_vlan_ids.extend(&snapshot.multicast_vlan_ids);
+        snapshot
+            .olt_vlan_ids
+            .extend(&snapshot.igmp_upstream_vlan_ids);
         snapshot
     }
 
@@ -1535,10 +1581,7 @@ impl Mib {
             CLASS_TRAFFIC_DESCRIPTOR,
         ];
 
-        let mut graph = DataPathGraph {
-            candidates: self.provisioning_snapshot().data_paths,
-            entities: Vec::new(),
-        };
+        let mut graph = DataPathGraph::default();
         for (&(class_id, entity_id), entity) in &self.entities {
             if !GRAPH_CLASSES.contains(&class_id) {
                 continue;
@@ -1582,7 +1625,8 @@ fn omci_text(value: &[u8]) -> String {
 }
 
 fn collect_extended_vlan_ids(row: &[u8], output: &mut BTreeSet<u16>) {
-    if row.len() != 16 {
+    // A discard rule (three tags to remove) does not provide service.
+    if row.len() != 16 || row[8] >> 6 == 3 {
         return;
     }
     for offset in [0usize, 4, 8, 12] {
@@ -1592,13 +1636,17 @@ fn collect_extended_vlan_ids(row: &[u8], output: &mut BTreeSet<u16>) {
             row[offset + 2],
             row[offset + 3],
         ]);
-        let vid = ((word >> 3) & 0x1fff) as u16;
-        // Filter fields place VID in bits 27..15; treatment fields use bits 15..3.
-        // Values 4096 and 4097 encode copy and don't-care operations.
+        // Ignore unused tag fields, default filters and copy/wildcard VIDs.
         let vid = if offset < 8 {
+            if word >> 28 > 8 {
+                continue;
+            }
             ((word >> 15) & 0x1fff) as u16
         } else {
-            vid
+            if (word >> 16) & 0xf == 15 {
+                continue;
+            }
+            ((word >> 3) & 0x1fff) as u16
         };
         if (1..=4094).contains(&vid) {
             output.insert(vid);
@@ -1638,6 +1686,41 @@ mod tests {
             attribute_value_changes: Vec::new(),
             enhanced_security: true,
         }
+    }
+
+    #[test]
+    fn loid_status_follows_successful_ctc_and_onu_g_sets_only() {
+        let mut mib = Mib::from_identity(&IdentityConfig::default());
+        let mut update = |frame: &[u8]| {
+            let request = Request::parse(frame).unwrap();
+            let response = mib.dispatch(&request);
+            mib.loid_status_update(&request, &response)
+        };
+
+        let mut ctc = [0; 52];
+        ctc[..11].copy_from_slice(&[0, 1, 0x48, 0x0a, 0xff, 0xfa, 0, 0, 0x10, 0, 1]);
+        ctc[43] = 0x28;
+        assert_eq!(update(&ctc), Some(1));
+        ctc[10] = 3;
+        assert_eq!(update(&ctc[..44]), Some(3));
+        ctc[2] = 0x49;
+        assert_eq!(update(&ctc[..48]), None);
+
+        // ONU-G Set of administrative state and credentials status together.
+        let mut onu = [0, 2, 0x48, 0x0b, 1, 0, 0, 0, 0, 4, 0x04, 0x10, 0, 4];
+        assert_eq!(update(&onu), Some(4));
+        onu[11] = 0;
+        assert_eq!(update(&onu), None);
+        onu[11] = 0x10;
+        onu[10] = 0x80; // Read-only vendor ID invalidates the entire Set.
+        assert_eq!(update(&onu), None);
+        onu[10] = 0;
+        onu[7] = 1;
+        assert_eq!(update(&onu), None);
+
+        // A mask-only extended Set has no status byte.
+        let short = [0, 3, 0x48, 0x0b, 0xff, 0xfa, 0, 0, 0, 2, 0x10, 0];
+        assert_eq!(update(&short), None);
     }
 
     #[test]
@@ -1902,6 +1985,63 @@ mod tests {
     }
 
     #[test]
+    fn olt_vlan_summary_respects_filter_action_count_and_deletion() {
+        let mut mib = Mib::from_identity(&IdentityConfig::default());
+        let mut frame = [0; 44];
+        frame[..8].copy_from_slice(&[0, 1, 0x44, 0x0a, 0, 84, 0, 1]);
+        // A TCI list can include PCP bits, duplicates and unused trailing slots.
+        frame[8..20].copy_from_slice(&[0xa0, 46, 0, 41, 0, 46, 0, 0, 0xff, 0xff, 0, 99]);
+        frame[32] = 0x0b;
+        frame[33] = 5;
+        let create = Request::parse(&frame).unwrap();
+        assert_eq!(mib.dispatch(&create).result(), Some(RESULT_SUCCESS));
+        let snapshot = mib.provisioning_snapshot();
+        assert_eq!(snapshot.olt_vlan_ids, BTreeSet::from([41, 46]));
+        assert!(snapshot.data_paths.is_empty());
+
+        frame[2] = 0x48;
+        frame[8..10].copy_from_slice(&[0x40, 0]);
+        for operation in [0x00, 0x01, 0x05, 0x07, 0x0d, 0x12, 0x18, 0x1f, 0xff] {
+            frame[10] = operation;
+            assert_eq!(
+                mib.dispatch(&Request::parse(&frame).unwrap()).result(),
+                Some(RESULT_SUCCESS)
+            );
+            assert!(mib.provisioning_snapshot().olt_vlan_ids.is_empty());
+        }
+        frame[10] = 0x10;
+        mib.dispatch(&Request::parse(&frame).unwrap());
+        assert_eq!(
+            mib.provisioning_snapshot().olt_vlan_ids,
+            BTreeSet::from([41, 46])
+        );
+        frame[2] = 0x46;
+        mib.dispatch(&Request::parse(&frame).unwrap());
+        assert!(mib.provisioning_snapshot().olt_vlan_ids.is_empty());
+    }
+
+    #[test]
+    fn extended_vlan_summary_skips_discard_and_unused_tags() {
+        // Ignore stale VID fields on absent outer tags. Translate 41 to 46.
+        let mut row = [0; 16];
+        for (chunk, word) in row.as_chunks_mut::<4>().0.iter_mut().zip([
+            15u32 << 28 | 7 << 15,
+            8 << 28 | 41 << 15,
+            1 << 30 | 15 << 16 | 9 << 3,
+            8 << 16 | 46 << 3,
+        ]) {
+            chunk.copy_from_slice(&word.to_be_bytes());
+        }
+        let mut ids = BTreeSet::new();
+        collect_extended_vlan_ids(&row, &mut ids);
+        assert_eq!(ids, BTreeSet::from([41, 46]));
+        ids.clear();
+        row[8] = 0xc0;
+        collect_extended_vlan_ids(&row, &mut ids);
+        assert!(ids.is_empty());
+    }
+
+    #[test]
     fn multicast_iwtp_uses_downstream_gem_and_bridge_vlan() {
         let mut mib = empty_mib();
 
@@ -1950,6 +2090,7 @@ mod tests {
         let snapshot = mib.provisioning_snapshot();
         assert!(snapshot.vlan_ids.is_empty());
         assert_eq!(snapshot.multicast_vlan_ids, BTreeSet::from([85]));
+        assert_eq!(snapshot.olt_vlan_ids, BTreeSet::from([85]));
     }
 
     #[test]
@@ -1978,6 +2119,7 @@ mod tests {
 
         let snapshot = mib.provisioning_snapshot();
         assert_eq!(snapshot.igmp_upstream_vlan_ids, BTreeSet::from([85]));
+        assert_eq!(snapshot.olt_vlan_ids, BTreeSet::from([85]));
         assert_eq!(snapshot.igmp_upstream_tag_controls, BTreeSet::from([1]));
     }
 

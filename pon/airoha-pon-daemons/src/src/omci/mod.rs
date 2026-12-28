@@ -22,8 +22,8 @@ use std::path::Path;
 
 use self::backend::DataPathBackend;
 use self::control::{start_server, StatusHub};
-use self::mib::{Mib, CLASS_CTC_LOID_AUTH};
-use self::protocol::{Request, Response, ACTION_SET};
+use self::mib::Mib;
+use self::protocol::{Request, Response};
 use crate::transport::{line_is_down, PacketSocket, PACKET_OUTGOING};
 
 const RECEIVE_BUFFER_LEN: usize = 2048;
@@ -31,9 +31,10 @@ const RESPONSE_CACHE_SIZE: usize = 32;
 
 pub use self::config::IdentityConfig;
 
-fn ctc_authentication_status_name(status: u8) -> &'static str {
-    // Q/CT 2360-2011 defines the result codes for the CTC LOID Authentication ME.
+fn loid_status_name(class_id: u16, status: u8) -> &'static str {
+    // Q/CT 2360-2011 LOID authentication and G.988 ONU-G credentials status.
     match status {
+        0 if class_id == mib::CLASS_ONU_G => "pending",
         0 => "not-authenticated",
         1 => "accepted",
         2 => "loid-not-found",
@@ -125,7 +126,7 @@ pub fn run_agent(
             Ok(frame) => frame,
             Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
             Err(error) => {
-                status.record_transport_error(&error.to_string());
+                status.record_transport_error(&error);
                 if line_is_down(&error) && socket.interface_present() {
                     // Retransmissions never span a line down; the MIB itself is retained.
                     cache.clear();
@@ -147,24 +148,9 @@ pub fn run_agent(
         };
         status.record_rx(&request);
 
-        // CTC LOID Authentication attribute 4 carries the OLT authentication result.
-        if request.action == ACTION_SET
-            && request.class_id == CLASS_CTC_LOID_AUTH
-            && request.entity_id == 0
-            && request.attribute_mask == 0x1000
-        {
-            let authentication_status = request.content[0];
-            let meaning = ctc_authentication_status_name(authentication_status);
-            status.record_authentication_status(authentication_status, meaning);
-            println!(
-                "OMCI CTC LOID authentication result: status={} meaning={} loid_configured={}",
-                authentication_status, meaning, loid_configured
-            );
-        }
-
+        let cache_key = request.cache_key(received.bytes);
         let (response, retransmission, attribute_value_changes) = match cache_lookup(
-            &cache,
-            received.bytes,
+            &cache, cache_key,
         ) {
             Some(response) => (response, true, Vec::new()),
             None => {
@@ -172,6 +158,14 @@ pub fn run_agent(
                     mib.set_onu_serial(serial);
                 }
                 let response = mib.dispatch(&request);
+                if let Some(code) = mib.loid_status_update(&request, &response) {
+                    let meaning = loid_status_name(request.class_id, code);
+                    status.record_authentication_status(code, meaning);
+                    println!(
+                        "OMCI LOID authentication result: class={} rx_bytes={} status={} meaning={} loid_configured={}",
+                        request.class_id, received.bytes.len(), code, meaning, loid_configured
+                    );
+                }
                 if let Some(msk) = mib.take_pending_master_session_key() {
                     let install_result = backend.install_master_session_key(&msk);
                     let installed = install_result.is_ok();
@@ -187,13 +181,13 @@ pub fn run_agent(
                 let provisioning = mib.provisioning_snapshot();
                 backend.reconcile(&provisioning);
                 status.record_provisioning(provisioning, mib.data_path_graph(), backend.status());
-                cache_insert(&mut cache, received.bytes, &response);
+                cache_insert(&mut cache, cache_key, &response);
                 (response, false, attribute_value_changes)
             }
         };
 
         if let Err(error) = socket.send(response.as_bytes()) {
-            status.record_transport_error(&error.to_string());
+            status.record_transport_error(&error);
             if line_is_down(&error) {
                 cache.clear();
                 continue;
@@ -213,12 +207,34 @@ pub fn run_agent(
             )
             .expect("MIB attribute value change fits a baseline OMCI PDU");
             if let Err(error) = socket.send(notification.as_bytes()) {
-                status.record_transport_error(&error.to_string());
+                status.record_transport_error(&error);
                 if line_is_down(&error) {
+                    cache.clear();
                     break;
                 }
                 return Err(error);
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn loid_status_distinguishes_indeterminate_from_failure() {
+        assert_eq!(loid_status_name(mib::CLASS_ONU_G, 0), "pending");
+        assert_eq!(
+            loid_status_name(mib::CLASS_CTC_LOID_AUTH, 0),
+            "not-authenticated"
+        );
+        for class_id in [mib::CLASS_ONU_G, mib::CLASS_CTC_LOID_AUTH] {
+            assert_eq!(loid_status_name(class_id, 1), "accepted");
+            assert_eq!(loid_status_name(class_id, 2), "loid-not-found");
+            assert_eq!(loid_status_name(class_id, 3), "password-mismatch");
+            assert_eq!(loid_status_name(class_id, 4), "loid-conflict");
+            assert_eq!(loid_status_name(class_id, 5), "reserved-status");
         }
     }
 }
