@@ -457,28 +457,34 @@ function renderLine(item, omci) {
 	] };
 }
 
-function renderOmci(item, serviceReady) {
+function renderOmci(item, line) {
 	var values = item.values;
 	var title = _('OMCI: %s (%s)').format(item.section['.name'], item.section.device || '-');
 
 	if (item.error)
 		return statusTable(title, [ row(_('Error'), item.error) ]);
+	// An older agent can retain the previous registration after carrier loss.
+	var online = line && !line.error && line.registration &&
+		line.registration.onu_state === 'O5' && values.channel_available === true;
+	var current = online ? values : {};
+	var serviceReady = online && line.datapath && line.datapath.service_ready === true;
+
 	return statusTable(title, [
 		row(_('OMCI channel online'), displayBoolean(values.channel_available)),
 		row(_('LOID configured locally'), displayBoolean(values.loid_configured)),
-		row(_('LOID authentication'), displayAuthentication(values.authentication_meaning,
-			values.loid_configured, serviceReady && values.channel_available === true), true),
-		row(_('OLT vendor ID'), values.olt_vendor_id),
-		row(_('OLT equipment ID'), values.olt_equipment_id),
-		row(_('OLT version'), values.olt_version),
-		row(_('Data path state'), displayBackendState(values.backend_state)),
-		row(_('Active Alloc-ID'), values.active_alloc_id),
-		row(_('Active GEM-ID'), values.active_gem_id),
-		row(_('OMCI VLAN IDs'), displayOmciVlanIds(values), true),
-		row(_('Multicast downstream VLAN IDs'), displayMulticastVlanIds(values), true),
-		row(_('IGMP upstream tag action'), displayIgmpTagControl(values)),
-		row(_('IGMP upstream VLAN IDs'), displayIgmpUpstreamVlanIds(values), true),
-		row(_('OLT broadcast keys'), displayBroadcastKeys(values)),
+		row(_('LOID authentication'), displayAuthentication(current.authentication_meaning,
+			values.loid_configured, serviceReady), true),
+		row(_('OLT vendor ID'), current.olt_vendor_id),
+		row(_('OLT equipment ID'), current.olt_equipment_id),
+		row(_('OLT version'), current.olt_version),
+		row(_('Data path state'), displayBackendState(online ? values.backend_state : 'inactive')),
+		row(_('Active Alloc-ID'), current.active_alloc_id),
+		row(_('Active GEM-ID'), current.active_gem_id),
+		row(_('OMCI VLAN IDs'), displayOmciVlanIds(current), true),
+		row(_('Multicast downstream VLAN IDs'), displayMulticastVlanIds(current), true),
+		row(_('IGMP upstream tag action'), displayIgmpTagControl(current)),
+		row(_('IGMP upstream VLAN IDs'), displayIgmpUpstreamVlanIds(current), true),
+		row(_('OLT broadcast keys'), online ? displayBroadcastKeys(values) : null),
 		row(_('Received OMCI messages'), values.rx_messages),
 		row(_('OMCI parse errors'), values.parse_errors),
 		...(values.parse_errors > 0 ? [
@@ -523,7 +529,7 @@ function renderStatus(data) {
 	var nodes = [];
 	var activeModes = {};
 	var omciByLine = Object.create(null);
-	var serviceReady = Object.create(null);
+	var linesByName = Object.create(null);
 
 	data.omci.forEach(function(item) {
 		if (!item.error)
@@ -534,13 +540,12 @@ function renderStatus(data) {
 		var rendered = renderLine(item, omciByLine[name]);
 
 		activeModes[name] = rendered.mode;
-		serviceReady[name] = !item.error && item.registration && item.registration.onu_state === 'O5' &&
-			item.datapath && item.datapath.service_ready === true;
+		linesByName[name] = item;
 		rendered.nodes.forEach(function(node) { nodes.push(node); });
 	});
 	data.omci.forEach(function(item) {
 		if (!isEponMode(activeModes[item.section.line || '']))
-			nodes.push(renderOmci(item, serviceReady[item.section.line]));
+			nodes.push(renderOmci(item, linesByName[item.section.line]));
 	});
 	data.oam.forEach(function(item) {
 		if (isEponMode(activeModes[item.section.line || '']))
