@@ -65,6 +65,50 @@ struct Attribute {
     upload: bool,
 }
 
+impl Attribute {
+    // Set carries one row, Set table carries one or more rows in wire order.
+    fn update_rows(&mut self, class_id: u16, index: u8, data: &[u8]) -> Result<(), ()> {
+        let len = self.table_row_len.ok_or(())?;
+        if !self.writable || len < 8 || data.is_empty() || !data.len().is_multiple_of(len) {
+            return Err(());
+        }
+        let rows = data.chunks_exact(len);
+        if class_id == CLASS_MULTICAST_OPERATIONS_PROFILE && matches!(index, 7 | 8) {
+            // G.988 (2010) 9.3.27: the 14-bit index identifies the entry.
+            // Validate all controls before mutating either ACL. Get Next
+            // returns the control bits cleared.
+            if rows.clone().any(|row| row[0] >> 6 == 0) {
+                return Err(());
+            }
+            for row in rows {
+                let key = [row[0] & 0x3f, row[1]];
+                match row[0] >> 6 {
+                    1 => {
+                        let mut value = row.to_vec();
+                        value[0] = key[0];
+                        self.table_rows.insert(key.to_vec(), value);
+                    }
+                    2 => {
+                        self.table_rows.remove(&key[..]);
+                    }
+                    3 => self.table_rows.clear(),
+                    _ => unreachable!(),
+                }
+            }
+        } else {
+            for row in rows {
+                let key = &row[..8];
+                if row[8..].iter().all(|byte| *byte == 0xff) {
+                    self.table_rows.remove(key);
+                } else {
+                    self.table_rows.insert(key.to_vec(), row.to_vec());
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 struct ManagedEntity {
     attributes: BTreeMap<u8, Attribute>,
@@ -842,11 +886,11 @@ impl Mib {
                 .get_mut(&index)
                 .expect("attribute was validated above");
             if is_table {
-                let key = value[..8].to_vec();
-                if value[8..].iter().all(|byte| *byte == 0xff) {
-                    attribute.table_rows.remove(&key);
-                } else {
-                    attribute.table_rows.insert(key, value);
+                if attribute
+                    .update_rows(request.class_id, index, &value)
+                    .is_err()
+                {
+                    return Response::new(request, RESULT_PARAMETER_ERROR);
                 }
             } else {
                 attribute.value = value;
@@ -1093,25 +1137,11 @@ impl Mib {
         let Some(attribute) = entity.attributes.get_mut(&index) else {
             return Response::new(request, RESULT_ATTRIBUTE_FAILED);
         };
-        let Some(row_len) = attribute.table_row_len else {
-            return Response::new(request, RESULT_PARAMETER_ERROR);
-        };
-        if !attribute.writable
-            || row_len < 8
-            || request.content.is_empty()
-            || request.content.len() % row_len != 0
+        if attribute
+            .update_rows(request.class_id, index, request.content)
+            .is_err()
         {
             return Response::new(request, RESULT_PARAMETER_ERROR);
-        }
-
-        // Set-table applies rows in wire order using each table's add/delete control field.
-        for row in request.content.chunks_exact(row_len) {
-            let key = row[..8].to_vec();
-            if row[8..].iter().all(|byte| *byte == 0xff) {
-                attribute.table_rows.remove(&key);
-            } else {
-                attribute.table_rows.insert(key, row.to_vec());
-            }
         }
         self.increment_mib_sync();
         Response::set_success(request)
@@ -1537,6 +1567,16 @@ impl Mib {
                     collect_multicast_acl_vlan_id(row, &mut snapshot.multicast_vlan_ids);
                 }
             }
+            // Downstream add/replace uses its own TCI, independently of
+            // the upstream IGMP tag control. Pass and strip ignore it.
+            if let Some(tci) = profile.attributes.get(&16) {
+                if let [2..=4, high, low] = tci.value.as_slice() {
+                    let vid = u16::from_be_bytes([*high, *low]) & 0x0fff;
+                    if (1..=4094).contains(&vid) {
+                        snapshot.multicast_vlan_ids.insert(vid);
+                    }
+                }
+            }
             let Some(tag_control) = profile
                 .attributes
                 .get(&5)
@@ -1664,11 +1704,9 @@ fn collect_multicast_acl_vlan_id(row: &[u8], output: &mut BTreeSet<u16>) {
     if row.len() != 24 {
         return;
     }
-    /*
-     * G.988 Class 309 static and dynamic ACL rows carry the two-byte VLAN TCI
-     * at offset 4. The low 12 bits contain VID, with 0 and 4095 as reserved values.
-     */
-    let vlan_id = u16::from_be_bytes([row[4], row[5]]) & 0x0fff;
+    // This is a VLAN selector, not a TCI. Masking a wildcard such as
+    // 4097 (any tagged frame) would incorrectly advertise VLAN 1.
+    let vlan_id = u16::from_be_bytes([row[4], row[5]]);
     if (1..=4094).contains(&vlan_id) {
         output.insert(vlan_id);
     }
@@ -2132,6 +2170,75 @@ mod tests {
         assert_eq!(snapshot.igmp_upstream_vlan_ids, BTreeSet::from([85]));
         assert_eq!(snapshot.olt_vlan_ids, BTreeSet::from([85]));
         assert_eq!(snapshot.igmp_upstream_tag_controls, BTreeSet::from([1]));
+    }
+
+    #[test]
+    fn multicast_profile_tracks_current_rows_and_downstream_tci() {
+        let mut mib = Mib::from_identity(&IdentityConfig::default());
+        let send = |mib: &mut Mib, mt, mask: u16, data: &[u8]| {
+            let mut frame = [0; 44];
+            frame[..8].copy_from_slice(&[0, 1, mt, 10, 1, 53, 0, 5]);
+            frame[8..10].copy_from_slice(&mask.to_be_bytes());
+            frame[10..10 + data.len()].copy_from_slice(data);
+            frame[43] = 40;
+            let reply = mib.dispatch(&Request::parse(&frame).unwrap());
+            assert_eq!(reply.result(), Some(RESULT_SUCCESS));
+            reply
+        };
+        send(&mut mib, 0x44, 0, &[]);
+        send(&mut mib, 0x48, 0x0200, &[0x53, 0x88, 0xff, 0xfe, 0, 80]);
+        assert!(mib.provisioning_snapshot().olt_vlan_ids.is_empty());
+        let mut subscriber = [0; 44];
+        subscriber[..11].copy_from_slice(&[0, 2, 0x44, 10, 1, 54, 0, 1, 0, 0, 5]);
+        mib.dispatch(&Request::parse(&subscriber).unwrap());
+        let ids = |m: &Mib| m.provisioning_snapshot().olt_vlan_ids;
+        assert_eq!(ids(&mib), BTreeSet::from([80]));
+        send(&mut mib, 0x48, 0x0200, &[0x53, 0x88, 0xff, 0xfe, 0, 90]);
+        send(&mut mib, 0x49, 0x0200, &[]);
+        let next = send(&mut mib, 0x5a, 0x0200, &[0, 0]);
+        assert_eq!(&next.as_bytes()[11..17], &[0x13, 0x88, 0xff, 0xfe, 0, 90]);
+        send(&mut mib, 0x48, 0x0100, &[0x53, 0x88, 0xff, 0xfe, 0, 91]);
+        assert_eq!(ids(&mib), BTreeSet::from([90, 91]));
+        send(&mut mib, 0x48, 0x0200, &[0x93, 0x88]);
+        assert_eq!(ids(&mib), BTreeSet::from([91]));
+        send(&mut mib, 0x48, 0x0100, &[0xc0, 0]);
+        send(&mut mib, 0x48, 0x0100, &[0x40, 1, 0xff, 0xfe, 0x10, 1]);
+        assert!(ids(&mib).is_empty());
+        for control in 0..=4 {
+            send(&mut mib, 0x48, 1, &[control, 0xa0, 41]);
+            assert_eq!(ids(&mib).contains(&41), control >= 2);
+        }
+    }
+
+    #[test]
+    fn multicast_set_table_validates_all_controls_before_applying_rows() {
+        let mut mib = Mib::from_identity(&IdentityConfig::default());
+        let mut frame = [0; 44];
+        frame[..8].copy_from_slice(&[0, 1, 0x44, 10, 1, 53, 0, 5]);
+        mib.dispatch(&Request::parse(&frame).unwrap());
+        let mut batch = [0; 60];
+        batch[..12].copy_from_slice(&[0, 2, 0x5d, 11, 1, 53, 0, 5, 0, 50, 2, 0]);
+        batch[12..18].copy_from_slice(&[0x40, 1, 0xff, 0xfe, 0, 41]);
+        let rows = |m: &Mib| {
+            m.entities[&(CLASS_MULTICAST_OPERATIONS_PROFILE, 5)].attributes[&7]
+                .table_rows
+                .len()
+        };
+        assert_eq!(
+            mib.dispatch(&Request::parse(&batch).unwrap()).result(),
+            Some(RESULT_PARAMETER_ERROR)
+        );
+        assert_eq!(rows(&mib), 0);
+        batch[36..42].copy_from_slice(&[0x50, 1, 0xff, 0xfe, 0, 46]);
+        assert_eq!(
+            mib.dispatch(&Request::parse(&batch).unwrap()).result(),
+            Some(RESULT_SUCCESS)
+        );
+        assert_eq!(rows(&mib), 2);
+        batch[12] = 0x80;
+        batch[36] = 0xc0;
+        mib.dispatch(&Request::parse(&batch).unwrap());
+        assert_eq!(rows(&mib), 0);
     }
 
     #[test]
