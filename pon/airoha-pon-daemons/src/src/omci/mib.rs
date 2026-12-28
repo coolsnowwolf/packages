@@ -511,6 +511,13 @@ impl Mib {
         if !definition.supports_action(request.action) {
             return Response::new(request, RESULT_COMMAND_NOT_SUPPORTED);
         }
+        // Only OLT requests (AR=1, AK=0) may commit a Set. A response
+        // shares the action number and must not overwrite credentials status.
+        if matches!(request.action, ACTION_SET | ACTION_SET_TABLE)
+            && request.message_type & 0xe0 != 0x40
+        {
+            return Response::new(request, RESULT_COMMAND_NOT_SUPPORTED);
+        }
 
         match request.action {
             ACTION_CREATE => self.handle_create(request),
@@ -533,7 +540,6 @@ impl Mib {
     /// before Credentials status, so its value need not be content[0].
     pub fn loid_status_update(&self, request: &Request<'_>, response: &Response) -> Option<u8> {
         if request.action != ACTION_SET
-            || request.message_type & 0x20 != 0
             || request.entity_id != 0
             || response.result() != Some(RESULT_SUCCESS)
         {
@@ -1703,6 +1709,11 @@ mod tests {
         assert_eq!(update(&ctc), Some(1));
         ctc[10] = 3;
         assert_eq!(update(&ctc[..44]), Some(3));
+        ctc[10] = 1;
+        for flags in [0x08, 0x28, 0x68, 0x88, 0xc8] {
+            ctc[2] = flags;
+            assert_eq!(update(&ctc[..48]), None);
+        }
         ctc[2] = 0x49;
         assert_eq!(update(&ctc[..48]), None);
 

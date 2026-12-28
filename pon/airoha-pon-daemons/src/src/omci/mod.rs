@@ -225,6 +225,31 @@ mod tests {
     use super::*;
 
     #[test]
+    fn extended_retransmission_cannot_replay_an_earlier_verdict() {
+        let mut cache = VecDeque::new();
+        let mut mib = Mib::from_identity(&IdentityConfig::default());
+        let mut apply = |frame: &[u8]| {
+            let request = Request::parse(frame).unwrap();
+            let key = request.cache_key(frame);
+            if cache_lookup(&cache, key).is_some() {
+                return None;
+            }
+            let response = mib.dispatch(&request);
+            cache_insert(&mut cache, key, &response);
+            mib.loid_status_update(&request, &response)
+        };
+        let accepted = [0, 1, 0x48, 11, 1, 0, 0, 0, 0, 3, 0, 0x10, 1, 1, 2, 3, 4];
+        let mut rejected = accepted;
+        rejected[1] = 2;
+        rejected[12] = 3;
+        assert_eq!(apply(&accepted), Some(1));
+        assert_eq!(apply(&rejected), Some(3));
+        assert_eq!(apply(&accepted[..13]), None);
+        rejected[12] = 1;
+        assert_eq!(apply(&rejected), Some(1));
+    }
+
+    #[test]
     fn loid_status_distinguishes_indeterminate_from_failure() {
         assert_eq!(loid_status_name(mib::CLASS_ONU_G, 0), "pending");
         assert_eq!(

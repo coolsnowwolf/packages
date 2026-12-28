@@ -162,12 +162,12 @@ impl<'a> Request<'a> {
         }
     }
 
-    // Match the same baseline PDU whether the RX path supplied its MIC
-    // and/or an extra word. Neither is part of the decoded request.
+    // A retransmission may carry a different RX trailer. Keep the complete
+    // request, including the TCI and all declared extended message contents.
     pub fn cache_key(&self, frame: &'a [u8]) -> &'a [u8] {
         match self.encoding {
             Encoding::Baseline => &frame[..BASELINE_LEN],
-            Encoding::Extended => frame,
+            Encoding::Extended => &frame[..EXTENDED_HEADER_LEN + self.payload.len()],
         }
     }
 
@@ -472,6 +472,17 @@ mod tests {
         let request = Request::parse(&frame).unwrap();
         assert_eq!(request.payload, &frame[10..]);
         assert_eq!(request.cache_key(&frame), &frame);
+        let mut with_mic = frame.to_vec();
+        with_mic.extend_from_slice(&[1, 2, 3, 4]);
+        assert_eq!(
+            Request::parse(&with_mic).unwrap().cache_key(&with_mic),
+            &frame
+        );
+        with_mic[51] ^= 1;
+        assert_ne!(
+            Request::parse(&with_mic).unwrap().cache_key(&with_mic),
+            &frame
+        );
         frame[9] = 41;
         assert_eq!(
             Request::parse(&frame),
