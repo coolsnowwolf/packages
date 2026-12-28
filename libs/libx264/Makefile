@@ -9,7 +9,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=x264
 PKG_VERSION:=2020-10-26
-PKG_RELEASE:=1
+PKG_RELEASE:=2
 
 PKG_SOURCE_PROTO:=git
 PKG_SOURCE_URL:=https://code.videolan.org/videolan/x264.git
@@ -31,7 +31,7 @@ MAKE_FLAGS:=$(filter-out LD=%,$(MAKE_FLAGS)) LD="$(TARGET_CC) -o"
 # Instead of blacklisting a boatload of platforms just enable
 # optimization where it makes sense (matters) ie ARMv7+ and x86_64
 
-ifneq ($(findstring cortex-a,$(CPU_TYPE)),)
+ifneq ($(filter aarch64 aarch64_be,$(ARCH))$(findstring cortex-a,$(call qstrip,$(CONFIG_CPU_TYPE))),)
   CONFIGURE_ARGS += --enable-lto
   else
   ifneq ($(CONFIG_TARGET_x86_64),)
