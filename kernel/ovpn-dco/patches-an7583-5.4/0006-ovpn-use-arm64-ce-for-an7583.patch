@@ -1,0 +1,115 @@
+Subject: [PATCH] ovpn: use ARMv8 AES-GCM for AN7583 DCO
+
+Retain the authenticated virtual port and key lifecycle hooks from the
+AN7581 backport. Bind only AES-128/256 CE peers and leave EIP93 request
+flags clear. Other transforms continue on the ordinary DCO path.
+
+Signed-off-by: coolsnowwolf <coolsnowwolf@gmail.com>
+
+--- a/drivers/net/ovpn/crypto_aead.c
++++ b/drivers/net/ovpn/crypto_aead.c
+@@ -31,10 +31,6 @@
+ #define ALG_NAME_AES		"gcm(aes)"
+ #define ALG_NAME_CHACHAPOLY	"rfc7539(chacha20,poly1305)"
+ 
+-static bool eip93 = true;
+-module_param(eip93, bool, 0644);
+-MODULE_PARM_DESC(eip93, "Use AN7581 EIP93 hybrid AES-GCM for new keys (default: true)");
+-
+ static int ovpn_aead_encap_overhead(const struct ovpn_crypto_key_slot *ks)
+ {
+ 	return  OVPN_OPCODE_SIZE +			/* OP header size */
+@@ -147,27 +143,6 @@
+ }
+ #endif
+ 
+-#ifdef OVPN_AN7581
+-/* DCO owns the whole linear skb throughout this async request. Only opt
+- * in when the cache-aligned mapping stays inside the data allocation.
+- * Ordinary requests and fragmented or shared buffers use the usual SG.
+- */
+-static void ovpn_airoha_dma(struct aead_request *req, struct sk_buff *skb,
+-			    const struct ovpn_crypto_key_slot *ks)
+-{
+-	unsigned long tag = (unsigned long)skb->data + OVPN_AAD_SIZE;
+-
+-	if (!ks->airoha)
+-		return;
+-	req->base.flags |= AIROHA_EIP93_OVPN;
+-	if (!skb_shared(skb) && !skb_cloned(skb) && !skb_is_nonlinear(skb) &&
+-	    IS_ALIGNED(tag, 4) &&
+-	    round_down(tag, ARCH_DMA_MINALIGN) >= (unsigned long)skb->head &&
+-	    PTR_ALIGN(skb_tail_pointer(skb), ARCH_DMA_MINALIGN) <= skb_end_pointer(skb))
+-		req->base.flags |= AIROHA_EIP93_DIRECT;
+-}
+-#endif
+-
+ int ovpn_aead_encrypt(struct ovpn_peer *peer, struct ovpn_crypto_key_slot *ks,
+ 		      struct sk_buff *skb)
+ {
+@@ -272,9 +247,6 @@
+ 	aead_request_set_crypt(req, sg, sg,
+ 			       skb->len - ovpn_aead_encap_overhead(ks), iv);
+ 	aead_request_set_ad(req, OVPN_AAD_SIZE);
+-#ifdef OVPN_AN7581
+-	ovpn_airoha_dma(req, skb, ks);
+-#endif
+ 
+ 	/* encrypt it */
+ 	return crypto_aead_encrypt(req);
+@@ -375,36 +347,25 @@
+ 	aead_request_set_crypt(req, sg, sg, payload_len + tag_size, iv);
+ 
+ 	aead_request_set_ad(req, OVPN_AAD_SIZE);
+-#ifdef OVPN_AN7581
+-	ovpn_airoha_dma(req, skb, ks);
+-#endif
+ 
+ 	/* decrypt it */
+ 	return crypto_aead_decrypt(req);
+ }
+ 
++/* This BSP uses the CPU AES and PMULL instructions for DCO. Keep
++ * the ordinary transform available when CE is unavailable. The NPU
++ * only handles authenticated inner packets and receives no key data.
++ */
+ static struct crypto_aead *ovpn_aead_alloc(const char *alg_name)
+ {
+-	u32 mask = IS_ENABLED(CONFIG_CRYPTO_DEV_SAFEXCEL) ? CRYPTO_ALG_ASYNC : 0;
+ 	struct crypto_aead *aead;
+ 
+-	if (!IS_ENABLED(CONFIG_CRYPTO_DEV_EIP93) || strcmp(alg_name, ALG_NAME_AES) ||
+-	    !(of_machine_is_compatible("airoha,an7581") ||
+-	      of_machine_is_compatible("airoha,en7581")))
+-		return crypto_alloc_aead(alg_name, 0, mask);
+-
+-	if (READ_ONCE(eip93) && !mask) {
+-		/* EIP93 handles AES-CTR. The GCM template handles GHASH. */
+-		aead = crypto_alloc_aead("gcm_base(ctr(aes-eip93),ghash-neon)", 0, 0);
+-		if (IS_ERR(aead))
+-			aead = crypto_alloc_aead("gcm_base(ctr(aes-eip93),ghash-generic)", 0, 0);
+-		if (IS_ERR(aead) && PTR_ERR(aead) == -ENOENT)
+-			aead = crypto_alloc_aead("gcm_base(ctr(aes-eip93),ghash-lib)", 0, 0);
+-		if (!IS_ERR(aead))
++	if (!strcmp(alg_name, ALG_NAME_AES)) {
++		aead = crypto_alloc_aead("gcm-aes-ce", 0, 0);
++		if (!IS_ERR(aead) || PTR_ERR(aead) != -ENOENT)
+ 			return aead;
+ 	}
+-
+-	return crypto_alloc_aead(alg_name, 0, CRYPTO_ALG_ASYNC);
++	return crypto_alloc_aead(alg_name, 0, 0);
+ }
+ 
+ /* Initialize a struct crypto_aead object */
+@@ -530,8 +491,8 @@
+ 	ks->airoha = kc->cipher_alg == OVPN_CIPHER_ALG_AES_GCM &&
+ 		(kc->encrypt.cipher_key_size == 16 || kc->encrypt.cipher_key_size == 32) &&
+ 		kc->decrypt.cipher_key_size == kc->encrypt.cipher_key_size &&
+-		strstr(crypto_tfm_alg_driver_name(crypto_aead_tfm(ks->encrypt)), "aes-eip93") &&
+-		strstr(crypto_tfm_alg_driver_name(crypto_aead_tfm(ks->decrypt)), "aes-eip93");
++		!strcmp(crypto_tfm_alg_driver_name(crypto_aead_tfm(ks->encrypt)), "gcm-aes-ce") &&
++		!strcmp(crypto_tfm_alg_driver_name(crypto_aead_tfm(ks->decrypt)), "gcm-aes-ce");
+ #endif
+ 	memcpy(ks->nonce_tail_xmit, kc->encrypt.nonce_tail,
+ 	       OVPN_NONCE_TAIL_SIZE);

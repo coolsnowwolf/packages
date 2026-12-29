@@ -10,7 +10,7 @@ include $(TOPDIR)/rules.mk
 PKG_NAME:=openvpn
 
 PKG_VERSION:=2.7.4
-ifeq ($(CONFIG_TARGET_airoha_an7581)$(CONFIG_LINUX_5_4),yy)
+ifeq ($(or $(CONFIG_TARGET_airoha_an7581),$(CONFIG_TARGET_airoha_an7583))$(CONFIG_LINUX_5_4),yy)
   AN7581_OVPN_PATCHES:=./patches-an7581-5.4
   PKG_RELEASE:=7
 else
@@ -33,7 +33,7 @@ PKG_LICENSE:=GPL-2.0
 PKG_CPE_ID:=cpe:/a:openvpn:openvpn
 
 OPENVPN_VARIANTS:=openssl mbedtls wolfssl
-PKG_CONFIG_DEPENDS:=$(foreach variant,$(OPENVPN_VARIANTS),CONFIG_OPENVPN_$(variant)_ENABLE_DCO)
+PKG_CONFIG_DEPENDS:=CONFIG_TARGET_airoha_an7583 CONFIG_LINUX_5_4 $(foreach variant,$(OPENVPN_VARIANTS),CONFIG_OPENVPN_$(variant)_ENABLE_DCO)
 
 # NSS is available when the main tree supplies the manager and its options.
 SCAN_DEPS = $(TOPDIR)/package/qca/qca-nss-ovpn-12/openvpn-config.in

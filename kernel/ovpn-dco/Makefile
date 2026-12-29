@@ -14,9 +14,10 @@ PKG_RELEASE:=1
 else
 PKG_NAME:=ovpn-backports
 PKG_VERSION:=7.0.0.2026032400
-ifeq ($(CONFIG_TARGET_airoha_an7581)$(CONFIG_LINUX_5_4),yy)
+PKG_CONFIG_DEPENDS+=CONFIG_TARGET_airoha_an7583 CONFIG_LINUX_5_4
+ifeq ($(or $(CONFIG_TARGET_airoha_an7581),$(CONFIG_TARGET_airoha_an7583))$(CONFIG_LINUX_5_4),yy)
   AN7581_OVPN_PATCHES:=./patches-an7581-5.4
-  PKG_RELEASE:=8
+  PKG_RELEASE:=$(if $(CONFIG_TARGET_airoha_an7583),9,8)
 else
   PKG_RELEASE:=7
 endif
@@ -38,6 +39,7 @@ ifneq ($(AN7581_OVPN_PATCHES),)
   define Build/Patch
 	$(call Build/Patch/Default)
 	$(call PatchDir,$(PKG_BUILD_DIR),$(AN7581_OVPN_PATCHES),an7581-5.4/)
+	$(if $(CONFIG_TARGET_airoha_an7583),$(call PatchDir,$(PKG_BUILD_DIR),./patches-an7583-5.4,an7583-5.4/))
   endef
 endif
 
