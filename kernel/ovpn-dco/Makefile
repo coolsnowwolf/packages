@@ -14,10 +14,13 @@ PKG_RELEASE:=1
 else
 PKG_NAME:=ovpn-backports
 PKG_VERSION:=7.0.0.2026032400
-PKG_CONFIG_DEPENDS+=CONFIG_TARGET_airoha_an7583 CONFIG_LINUX_5_4
+PKG_CONFIG_DEPENDS+=CONFIG_TARGET_airoha_an7583 CONFIG_LINUX_5_4 CONFIG_TARGET_mediatek_mt798x CONFIG_LINUX_6_6
 ifeq ($(or $(CONFIG_TARGET_airoha_an7581),$(CONFIG_TARGET_airoha_an7583))$(CONFIG_LINUX_5_4),yy)
   AN7581_OVPN_PATCHES:=./patches-an7581-5.4
   PKG_RELEASE:=$(if $(CONFIG_TARGET_airoha_an7583),9,8)
+else ifeq ($(CONFIG_TARGET_mediatek_mt798x)$(CONFIG_LINUX_6_6),yy)
+  MT798X_OVPN_PATCHES:=./patches-mt798x-6.6
+  PKG_RELEASE:=10
 else
   PKG_RELEASE:=7
 endif
@@ -34,6 +37,13 @@ PKG_MAINTAINER:=Jianhui Zhao <zhaojh329@gmail.com>
 PKG_LICENSE:=GPL-2.0-only
 
 include $(INCLUDE_DIR)/package.mk
+
+ifneq ($(MT798X_OVPN_PATCHES),)
+  define Build/Patch
+	$(call Build/Patch/Default)
+	$(call PatchDir,$(PKG_BUILD_DIR),$(MT798X_OVPN_PATCHES),mt798x-6.6/)
+  endef
+endif
 
 ifneq ($(AN7581_OVPN_PATCHES),)
   define Build/Patch

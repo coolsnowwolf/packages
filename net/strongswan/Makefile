@@ -151,6 +151,7 @@ $(call Package/strongswan/Default)
   DEPENDS:= +libpthread +!TARGET_airoha_an7581&&!TARGET_airoha_an7583:ip +TARGET_airoha_an7581:ip-full \
 	+TARGET_airoha_an7583&&!LINUX_5_4:ip +TARGET_airoha_an7583&&LINUX_5_4:ip-full \
 	+kmod-ipsec +kmod-ipsec4 +IPV6:kmod-ipsec6 \
+	+TARGET_mediatek_mt798x&&LINUX_6_6:kmod-crypto-hw-safexcel \
 	+TARGET_airoha_an7581&&IPV6:xfrm +TARGET_airoha_an7583&&LINUX_5_4&&IPV6:xfrm \
 	$(AIROHA_ESP_DEPENDS)
 endef
@@ -276,6 +277,7 @@ $(call Package/strongswan/Default)
 	+strongswan-mod-dnskey \
 	+strongswan-mod-fips-prf \
 	+strongswan-mod-gmp \
+	+TARGET_mediatek_mt798x&&LINUX_6_6:strongswan-mod-gcm \
 	+strongswan-mod-hmac \
 	+strongswan-mod-kdf \
 	+strongswan-mod-kernel-netlink \

@@ -1,0 +1,228 @@
+Subject: [PATCH] ovpn: restore asynchronous AES-GCM for MT798x SafeXcel
+
+Keep the synchronous fallback for other algorithms and for new sessions
+when the hardware driver is unavailable or disabled.
+
+Signed-off-by: coolsnowwolf <coolsnowwolf@gmail.com>
+
+--- a/drivers/net/ovpn/crypto_aead.c
++++ b/drivers/net/ovpn/crypto_aead.c
+@@ -8,6 +8,7 @@
+  */
+ 
+ #include <crypto/aead.h>
++#include <crypto/scatterwalk.h>
+ #include <linux/moduleparam.h>
+ #include <linux/of.h>
+ #include <linux/skbuff.h>
+@@ -31,10 +32,80 @@
+ #define ALG_NAME_AES		"gcm(aes)"
+ #define ALG_NAME_CHACHAPOLY	"rfc7539(chacha20,poly1305)"
+ 
++static bool safexcel;
++module_param(safexcel, bool, 0644);
++MODULE_PARM_DESC(safexcel, "Use MT798x SafeXcel AES-GCM for new keys");
++
+ static bool eip93 = true;
+ module_param(eip93, bool, 0644);
+ MODULE_PARM_DESC(eip93, "Use AN7581 EIP93 hybrid AES-GCM for new keys (default: true)");
+ 
++/* The wire tag precedes the payload. Mapping these neighbouring fragments
++ * separately for in-place DMA can clobber bytes in a shared cache line.
++ * Present a single, cache-aligned AAD | payload | tag buffer to EIP97.
++ */
++struct ovpn_eip_req {
++	struct scatterlist sg;
++	struct scatterlist *wire;
++	struct sk_buff *skb;
++	unsigned int outlen;
++	bool encrypt;
++	u8 data[] __aligned(ARCH_DMA_MINALIGN);
++};
++
++static void ovpn_eip_done(void *arg, int err)
++{
++	struct ovpn_eip_req *eip = arg;
++	struct sk_buff *skb = eip->skb;
++	bool encrypt = eip->encrypt;
++
++	if (err == -EINPROGRESS)
++		return;
++
++	if (!err)
++		scatterwalk_map_and_copy(eip->data + OVPN_AAD_SIZE, eip->wire,
++					 OVPN_AAD_SIZE, eip->outlen, 1);
++	kfree_sensitive(eip);
++	if (encrypt)
++		ovpn_encrypt_post(skb, err);
++	else
++		ovpn_decrypt_post(skb, err);
++}
++
++static int ovpn_aead_submit(struct aead_request *req, bool encrypt)
++{
++	struct crypto_aead *tfm = crypto_aead_reqtfm(req);
++	unsigned int len = req->cryptlen + req->assoclen;
++	struct ovpn_eip_req *eip;
++	unsigned int size;
++	int ret;
++
++	if (strcmp(crypto_tfm_alg_driver_name(crypto_aead_tfm(tfm)),
++		   "safexcel-gcm-aes"))
++		return encrypt ? crypto_aead_encrypt(req) : crypto_aead_decrypt(req);
++
++	size = ALIGN(len + (encrypt ? OVPN_AUTH_TAG_SIZE : 0), ARCH_DMA_MINALIGN);
++	eip = kmalloc(struct_size(eip, data, size), GFP_ATOMIC);
++	if (!eip)
++		return -ENOMEM;
++
++	eip->wire = req->src;
++	eip->skb = req->base.data;
++	eip->encrypt = encrypt;
++	eip->outlen = encrypt ? req->cryptlen + OVPN_AUTH_TAG_SIZE :
++				req->cryptlen - OVPN_AUTH_TAG_SIZE;
++	scatterwalk_map_and_copy(eip->data, eip->wire, 0, len, 0);
++	sg_init_one(&eip->sg, eip->data, size);
++	aead_request_set_callback(req, 0, ovpn_eip_done, eip);
++	aead_request_set_crypt(req, &eip->sg, &eip->sg, req->cryptlen, req->iv);
++	ret = encrypt ? crypto_aead_encrypt(req) : crypto_aead_decrypt(req);
++	if (ret != -EINPROGRESS)
++		ovpn_eip_done(eip, ret);
++
++	/* Completion owns the skb even when the provider returns synchronously. */
++	return -EINPROGRESS;
++}
++
+ static int ovpn_aead_encap_overhead(const struct ovpn_crypto_key_slot *ks)
+ {
+ 	return  OVPN_OPCODE_SIZE +			/* OP header size */
+@@ -140,7 +211,7 @@
+ 			     __alignof__(struct scatterlist));
+ }
+ 
+-#if LINUX_VERSION_CODE < KERNEL_VERSION(6, 3, 0) && !IS_ENABLED(CONFIG_CRYPTO_DEV_SAFEXCEL)
++#if LINUX_VERSION_CODE < KERNEL_VERSION(6, 3, 0)
+ static inline void ovpn_encrypt_post_compl(struct crypto_async_request *req, int ret)
+ {
+ 	ovpn_encrypt_post(req->data, ret);
+@@ -241,22 +312,20 @@
+ 
+ 	/* setup async crypto operation */
+ 	aead_request_set_tfm(req, ks->encrypt);
+-#if !IS_ENABLED(CONFIG_CRYPTO_DEV_SAFEXCEL)
+ #if LINUX_VERSION_CODE < KERNEL_VERSION(6, 3, 0)
+ 	aead_request_set_callback(req, 0, ovpn_encrypt_post_compl, skb);
+ #else
+ 	aead_request_set_callback(req, 0, ovpn_encrypt_post, skb);
+ #endif
+-#endif
+ 	aead_request_set_crypt(req, sg, sg,
+ 			       skb->len - ovpn_aead_encap_overhead(ks), iv);
+ 	aead_request_set_ad(req, OVPN_AAD_SIZE);
+ 
+ 	/* encrypt it */
+-	return crypto_aead_encrypt(req);
++	return ovpn_aead_submit(req, true);
+ }
+ 
+-#if LINUX_VERSION_CODE < KERNEL_VERSION(6, 3, 0) && !IS_ENABLED(CONFIG_CRYPTO_DEV_SAFEXCEL)
++#if LINUX_VERSION_CODE < KERNEL_VERSION(6, 3, 0)
+ static inline void ovpn_decrypt_post_compl(struct crypto_async_request *req, int ret)
+ {
+ 	ovpn_decrypt_post(req->data, ret);
+@@ -341,19 +410,17 @@
+ 
+ 	/* setup async crypto operation */
+ 	aead_request_set_tfm(req, ks->decrypt);
+-#if !IS_ENABLED(CONFIG_CRYPTO_DEV_SAFEXCEL)
+ #if LINUX_VERSION_CODE < KERNEL_VERSION(6, 3, 0)
+ 	aead_request_set_callback(req, 0, ovpn_decrypt_post_compl, skb);
+ #else
+ 	aead_request_set_callback(req, 0, ovpn_decrypt_post, skb);
+ #endif
+-#endif
+ 	aead_request_set_crypt(req, sg, sg, payload_len + tag_size, iv);
+ 
+ 	aead_request_set_ad(req, OVPN_AAD_SIZE);
+ 
+ 	/* decrypt it */
+-	return crypto_aead_decrypt(req);
++	return ovpn_aead_submit(req, false);
+ }
+ 
+ static struct crypto_aead *ovpn_aead_alloc(const char *alg_name)
+@@ -361,6 +428,12 @@
+ 	u32 mask = IS_ENABLED(CONFIG_CRYPTO_DEV_SAFEXCEL) ? CRYPTO_ALG_ASYNC : 0;
+ 	struct crypto_aead *aead;
+ 
++	if (READ_ONCE(safexcel) && !strcmp(alg_name, ALG_NAME_AES)) {
++		aead = crypto_alloc_aead("safexcel-gcm-aes", 0, 0);
++		if (!IS_ERR(aead))
++			return aead;
++	}
++
+ 	if (!IS_ENABLED(CONFIG_CRYPTO_DEV_EIP93) || strcmp(alg_name, ALG_NAME_AES) ||
+ 	    !(of_machine_is_compatible("airoha,an7581") ||
+ 	      of_machine_is_compatible("airoha,en7581")))
+--- a/drivers/net/ovpn/io.c
++++ b/drivers/net/ovpn/io.c
+@@ -98,9 +98,6 @@
+ 	}
+ }
+ 
+-#if IS_ENABLED(CONFIG_CRYPTO_DEV_SAFEXCEL)
+-static
+-#endif
+ void ovpn_decrypt_post(void *data, int ret)
+ {
+ 	struct ovpn_crypto_key_slot *ks;
+@@ -111,13 +108,11 @@
+ 	__be16 proto;
+ 	__be32 *pid;
+ 
+-#if !IS_ENABLED(CONFIG_CRYPTO_DEV_SAFEXCEL)
+ 	/* crypto is happening asynchronously. this function will be called
+ 	 * again later by the crypto callback with a proper return code
+ 	 */
+ 	if (unlikely(ret == -EINPROGRESS))
+ 		return;
+-#endif
+ 
+ 	payload_offset = ovpn_skb_cb(skb)->payload_offset;
+ 	ks = ovpn_skb_cb(skb)->ks;
+@@ -233,9 +228,6 @@
+ 	ovpn_decrypt_post(skb, ovpn_aead_decrypt(peer, ks, skb));
+ }
+ 
+-#if IS_ENABLED(CONFIG_CRYPTO_DEV_SAFEXCEL)
+-static
+-#endif
+ void ovpn_encrypt_post(void *data, int ret)
+ {
+ 	struct ovpn_crypto_key_slot *ks;
+@@ -244,13 +236,11 @@
+ 	struct ovpn_peer *peer;
+ 	unsigned int orig_len;
+ 
+-#if !IS_ENABLED(CONFIG_CRYPTO_DEV_SAFEXCEL)
+ 	/* encryption is happening asynchronously. This function will be
+ 	 * called later by the crypto callback with a proper return value
+ 	 */
+ 	if (unlikely(ret == -EINPROGRESS))
+ 		return;
+-#endif
+ 
+ 	ks = ovpn_skb_cb(skb)->ks;
+ 	peer = ovpn_skb_cb(skb)->peer;
+--- a/drivers/net/ovpn/io.h
++++ b/drivers/net/ovpn/io.h
+@@ -28,9 +28,7 @@
+ void ovpn_xmit_special(struct ovpn_peer *peer, const void *data,
+ 		       const unsigned int len);
+ 
+-#if !IS_ENABLED(CONFIG_CRYPTO_DEV_SAFEXCEL)
+ void ovpn_encrypt_post(void *data, int ret);
+ void ovpn_decrypt_post(void *data, int ret);
+-#endif
+ 
+ #endif /* _NET_OVPN_OVPN_H_ */
