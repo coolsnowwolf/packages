@@ -32,9 +32,9 @@ Signed-off-by: Josef Schlehofer <pepe.schlehofer@gmail.com>
 ---
 --- a/src/llvm-project/llvm/include/llvm/CodeGen/TargetLowering.h
 +++ b/src/llvm-project/llvm/include/llvm/CodeGen/TargetLowering.h
-@@ -2305,6 +2305,13 @@ public:
-     return false;
-   }
+@@ -2310,6 +2310,13 @@ public:
+   /// of a weak cmpxchg before the load-linked. Defaults to false.
+   virtual bool fenceClearsLoadLinkedReservation() const { return false; }
  
 +  /// Whether a fence placed between the load-linked and the store-conditional
 +  /// can clear the reservation on this target. When it can, AtomicExpandPass
@@ -46,32 +46,11 @@ Signed-off-by: Josef Schlehofer <pepe.schlehofer@gmail.com>
    /// Whether AtomicExpandPass should automatically insert a seq_cst trailing
    /// fence without reducing the ordering for this atomic store. Defaults to
    /// false.
---- a/src/llvm-project/llvm/lib/CodeGen/AtomicExpandPass.cpp
-+++ b/src/llvm-project/llvm/lib/CodeGen/AtomicExpandPass.cpp
-@@ -1492,7 +1492,17 @@ bool AtomicExpandImpl::expandAtomicCmpXchg(AtomicCmpXchgInst *CI) {
- 
-   // There's no overhead for sinking the release barrier in a weak cmpxchg, so
-   // do it even on minsize.
--  bool UseUnconditionalReleaseBarrier = F->hasMinSize() && !CI->isWeak();
-+  //
-+  // Except where a fence can clear the reservation. Sinking puts the fence
-+  // between the load-linked and the store-conditional, and there the
-+  // store-conditional fails; the strong form recovers because its retry
-+  // re-reserves afterwards, but a weak cmpxchg has no retry and so could never
-+  // succeed. Hoisting is valid because the fence is only needed to provide the
-+  // release ordering of a successful store, and executing it on an attempt
-+  // that fails before the store has no additional ordering effect.
-+  bool UseUnconditionalReleaseBarrier =
-+      (F->hasMinSize() && !CI->isWeak()) ||
-+      (CI->isWeak() && TLI->fenceClearsLoadLinkedReservation());
- 
-   // Given: cmpxchg some_op iN* %addr, iN %desired, iN %new success_ord fail_ord
-   //
 --- a/src/llvm-project/llvm/lib/Target/PowerPC/PPCISelLowering.h
 +++ b/src/llvm-project/llvm/lib/Target/PowerPC/PPCISelLowering.h
-@@ -338,6 +338,13 @@ namespace llvm {
-       return true;
-     }
+@@ -341,6 +341,13 @@ namespace llvm {
+     /// True unless the subtarget has FeatureFenceKeepsReservation.
+     bool fenceClearsLoadLinkedReservation() const override;
  
 +    /// The Power ISA lets an implementation clear a reservation for reasons of
 +    /// its own, and e500v2 does so for a sync between the lwarx and the
