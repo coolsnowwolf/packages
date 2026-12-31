@@ -14,7 +14,7 @@ Signed-off-by: Rosen Penev <rosenp@gmail.com>
 
 --- a/imap-send.c
 +++ b/imap-send.c
-@@ -292,8 +292,10 @@ static int ssl_socket_connect(struct imap_socket *sock,
+@@ -296,8 +296,10 @@ static int ssl_socket_connect(struct imap_socket *sock,
  	int ret;
  	X509 *cert;
  
