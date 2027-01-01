@@ -97,15 +97,16 @@ impl PacketSocket {
             return Err(io::Error::last_os_error());
         }
 
-        let protocol = ETH_P_ALL.to_be();
-        let fd = unsafe { socket(AF_PACKET, SOCK_RAW, protocol as c_int) };
+        // Start reception at bind(). ETH_P_ALL at socket creation would
+        // queue frames from unrelated netdevs before sll_ifindex is set.
+        let fd = unsafe { socket(AF_PACKET, SOCK_RAW, 0) };
         if fd < 0 {
             return Err(io::Error::last_os_error());
         }
 
         let address = SockAddrLl {
             sll_family: AF_PACKET as u16,
-            sll_protocol: protocol,
+            sll_protocol: ETH_P_ALL.to_be(),
             sll_ifindex: ifindex as i32,
             sll_hatype: 0,
             sll_pkttype: 0,

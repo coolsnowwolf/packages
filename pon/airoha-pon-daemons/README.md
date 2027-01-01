@@ -68,6 +68,19 @@ pondctl events --line line0
 pondctl events --line line0 --after 42
 ```
 
+For OMCI lines, `status` includes `olt_vlan_ids` (distinct VIDs 1–4094 from
+provisioning rules) and `service_paths` (resolved GEM mappings before the
+single-GEM optimization). A VID may be known before its GEM is resolved.
+The path value `vlan_id=65535` means any VLAN. Check `backend_state` to see
+whether the kernel has applied the mapping. Only an explicit OLT result
+can set `authentication_meaning` to `accepted`.
+
+OMCI 线路的 `status` 输出中，`olt_vlan_ids` 汇总下发规则中明确指定的 VLAN ID
+（1–4094，已去重），`service_paths` 列出单 GEM 优化前解析出的业务映射。
+VLAN ID 可能先于 GEM 映射出现。`vlan_id=65535` 表示任意 VLAN。
+映射是否已应用请查看 `backend_state`。仅在 OLT 明确上报认证通过时，
+`authentication_meaning` 才会显示 `accepted`。
+
 Run one line in the foreground / 前台运行指定线路：
 
 ```sh

@@ -93,6 +93,12 @@ impl fmt::Display for ParseError {
     }
 }
 
+// The actions implemented here are OLT requests with AR=1 and AK=0.
+// Replies share the same low five action bits (G.988, 11.2.2).
+pub fn is_olt_request(message_type: u8) -> bool {
+    message_type & 0xe0 == 0x40
+}
+
 impl<'a> Request<'a> {
     pub fn parse(frame: &'a [u8]) -> Result<Self, ParseError> {
         if frame.len() < 4 {
@@ -107,7 +113,13 @@ impl<'a> Request<'a> {
     }
 
     fn parse_baseline(frame: &'a [u8]) -> Result<Self, ParseError> {
-        if frame.len() != BASELINE_LEN && frame.len() != BASELINE_WITH_MIC_LEN {
+        // Tolerate one extra RX word only after a complete baseline OLT
+        // request. Check the request flags and fixed trailer prefix at
+        // the expected offset (G.988 11.2.7, CPCS-SDU = 40).
+        let extra_word = frame.len() == BASELINE_WITH_MIC_LEN + 4
+            && is_olt_request(frame[2])
+            && frame[40..44] == [0, 0, 0, 0x28];
+        if frame.len() != BASELINE_LEN && frame.len() != BASELINE_WITH_MIC_LEN && !extra_word {
             return Err(ParseError::InvalidBaselineLength(frame.len()));
         }
 
@@ -153,6 +165,15 @@ impl<'a> Request<'a> {
             attribute_mask,
             payload,
             content,
+        }
+    }
+
+    // A retransmission may carry a different RX trailer. Keep the complete
+    // request, including the TCI and all declared extended message contents.
+    pub fn cache_key(&self, frame: &'a [u8]) -> &'a [u8] {
+        match self.encoding {
+            Encoding::Baseline => &frame[..BASELINE_LEN],
+            Encoding::Extended => &frame[..EXTENDED_HEADER_LEN + self.payload.len()],
         }
     }
 
@@ -414,6 +435,69 @@ pub fn attribute_bit(index: u8) -> Option<u16> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn baseline_rx_word_does_not_extend_the_payload() {
+        let mut frame = [0; 53];
+        frame[..11].copy_from_slice(&[0, 1, 0x48, 0x0a, 0xff, 0xfa, 0, 0, 0x10, 0, 1]);
+        frame[43] = 0x28;
+        frame[44..48].copy_from_slice(&[1, 2, 3, 4]);
+        let request = Request::parse(&frame[..44]).unwrap();
+        assert_eq!(Request::parse(&frame[..48]), Ok(request));
+        assert_eq!(Request::parse(&frame[..52]), Ok(request));
+        for len in [44, 48, 52] {
+            assert_eq!(request.cache_key(&frame[..len]), &frame[..44]);
+        }
+        assert_eq!(Response::set_success(&request).as_bytes().len(), 44);
+        frame[48..52].copy_from_slice(&[0xab, 0xcd, 0xef, 0x01]);
+        let with_suffix = Request::parse(&frame[..52]).unwrap();
+        assert_eq!(with_suffix.content, &frame[10..40]);
+        assert_eq!(with_suffix.cache_key(&frame[..52]), &frame[..44]);
+        for len in [43, 45, 46, 47, 49, 50, 51, 53] {
+            assert_eq!(
+                Request::parse(&frame[..len]),
+                Err(ParseError::InvalidBaselineLength(len))
+            );
+        }
+        frame[2] = 0x28;
+        assert!(Request::parse(&frame[..52]).is_err());
+        frame[2] = 0x48;
+        frame[43] = 0;
+        assert_eq!(
+            Request::parse(&frame[..52]),
+            Err(ParseError::InvalidBaselineLength(52))
+        );
+    }
+
+    #[test]
+    fn extended_52_byte_request_keeps_its_declared_payload() {
+        let mut frame = [0; 52];
+        frame[..10].copy_from_slice(&[0, 1, 0x48, 0x0b, 0x01, 0, 0, 0, 0, 42]);
+        frame[43] = 0x28;
+        frame[51] = 0x55;
+        let request = Request::parse(&frame).unwrap();
+        assert_eq!(request.payload, &frame[10..]);
+        assert_eq!(request.cache_key(&frame), &frame);
+        let mut with_mic = frame.to_vec();
+        with_mic.extend_from_slice(&[1, 2, 3, 4]);
+        assert_eq!(
+            Request::parse(&with_mic).unwrap().cache_key(&with_mic),
+            &frame
+        );
+        with_mic[51] ^= 1;
+        assert_ne!(
+            Request::parse(&with_mic).unwrap().cache_key(&with_mic),
+            &frame
+        );
+        frame[9] = 41;
+        assert_eq!(
+            Request::parse(&frame),
+            Err(ParseError::InvalidExtendedLength {
+                actual: 52,
+                declared: 41,
+            })
+        );
+    }
 
     #[test]
     fn baseline_get_codec_preserves_header_and_mask() {

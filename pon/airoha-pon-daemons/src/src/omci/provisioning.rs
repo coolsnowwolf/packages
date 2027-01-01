@@ -31,9 +31,13 @@ pub struct ProvisioningSnapshot {
     pub gem_ports: usize,
     pub gem_interworking_tps: usize,
     pub vlan_rules: usize,
+    /// Concrete VIDs named by OLT rules, including filters without a resolved GEM.
+    pub olt_vlan_ids: BTreeSet<u16>,
+    /// Resolved OLT filters for status, independent of kernel wildcard fallbacks.
+    pub service_paths: Vec<DataPathCandidate>,
     /// VLANs used by unicast service data paths.
     pub vlan_ids: BTreeSet<u16>,
-    /// VLANs mapped to Class 281 downstream multicast GEMs.
+    /// Downstream VIDs from multicast GEMs and referenced multicast profiles.
     pub multicast_vlan_ids: BTreeSet<u16>,
     /// IGMP upstream VLANs selected by Class 309 profiles referenced from Class 310.
     pub igmp_upstream_vlan_ids: BTreeSet<u16>,
@@ -68,6 +72,5 @@ pub struct DataPathEntity {
 
 #[derive(Clone, Debug, Default)]
 pub struct DataPathGraph {
-    pub candidates: Vec<DataPathCandidate>,
     pub entities: Vec<DataPathEntity>,
 }

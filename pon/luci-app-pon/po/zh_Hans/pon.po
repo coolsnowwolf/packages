@@ -239,6 +239,27 @@ msgstr "未保留错误详情"
 msgid "No LOID authentication result received from OLT"
 msgstr "未收到 OLT 的 LOID 认证结果"
 
+msgid "Service ready (LOID result unconfirmed)"
+msgstr "业务已就绪（LOID 认证结果未确认）"
+
+msgid "OLT-provisioned VLAN IDs"
+msgstr "OLT 下发的 VLAN ID"
+
+msgid "OLT-provisioned GEM / VLAN mappings"
+msgstr "OLT 下发的 GEM / VLAN 业务映射"
+
+msgid "Unicast"
+msgstr "单播"
+
+msgid "Multicast"
+msgstr "组播"
+
+msgid "Any VLAN"
+msgstr "任意 VLAN"
+
+msgid "P-bit mask %s"
+msgstr "P-bit 掩码 %s"
+
 msgid "OMCI VLAN IDs"
 msgstr "OMCI VLAN ID"
 
