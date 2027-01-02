@@ -1,14 +1,63 @@
 # AN7581 EIP93 hybrid AES-GCM
 
-Xray 26.10.31 includes an automatic AN7581-only AES-GCM path through Linux AF_ALG.
-EIP93 performs AES-CTR; GHASH stays on the CPU. This is not native hardware GCM.
+Xray 26.11.9-r10 includes an automatic AN7581-only AES-GCM path through Linux AF_ALG.
+EIP93 performs AES-CTR. The CPU runs GHASH.
 
 The ARM64 package build generates a private Go source overlay. It never changes
 the shared toolchain. The overlay is checked against Go 1.27's implementation;
 unknown source layouts fail the build so that they can be reviewed explicitly.
 Go TLS/uTLS and other users of Go AES-GCM can use it. Native Cronet TLS does not.
-TLS framing, nonce management, overlap checks and authentication checks remain
-in their original implementations.
+AF_ALG keeps the original TLS framing, nonce management and overlap checks.
+The input uses two sendmsg iovecs for AAD and payload. Output stays private
+until the kernel succeeds, including in-place decryption.
+
+## Automatic kTLS TX on the AN7581 BSP
+
+Xray checks the board and crypto providers, then reads
+`/sys/module/tls/parameters/tx_rekey` once. With a value of `Y`, the
+default is kernel TLS transmission for eligible connections. On an older
+BSP without this capability, Go or uTLS keeps the original writer.
+The AN7581 kernel needs CONFIG_TLS, the EIP93 and NEON provider preference
+and the TLS 1.3 TX rekey backport.
+
+Only direct VLESS TCP without a flow or extra VLESS encryption and direct
+Trojan TCP are eligible. The TLS implementation must own a raw TCP socket
+and negotiate TLS 1.3 AES-128-GCM or AES-256-GCM. The handshake and receive
+path stay in Go or uTLS. Peer verification and cipher negotiation are
+unchanged. Vision, REALITY, mux, framed transports, QUIC, TLS 1.2 and
+ChaCha20 keep their usual paths.
+
+* Set `XRAY_EIP93_KTLS_DEBUG=1` to confirm successful TX handoff.
+* Set `XRAY_EIP93_KTLS=off` to keep AF_ALG and disable kernel TLS TX.
+  An unset variable or `auto` restores automatic selection.
+* `XRAY_EIP93_KTLS=tx` explicitly requests TX even on an older BSP.
+  Such kernels may reject traffic key changes.
+* `XRAY_EIP93=off` disables both backends.
+
+If initial setup fails, the existing userspace writer stays active.
+After handoff, alerts and handshake records use TLS_SET_RECORD_TYPE.
+A requested KeyUpdate is answered under the current key. Then Xray
+sets the next TX key, IV and sequence before writing more data. A failed
+replacement closes the connection to prevent sending with a stale key.
+
+## TLS 1.3 KeyUpdate regression on the HG5382A
+
+The 5.4.302 BSP with automatic TX was tested using the installed package
+after a firmware upgrade and reboot. With EIP93 and NEON GHASH present,
+`/sys/module/tls/parameters/tx_rekey` reported `Y`. An independent OpenSSL
+peer verified AES-128-GCM and AES-256-GCM over VLESS and Trojan TCP in
+both endpoint roles. Each request required a KeyUpdate reply and a
+byte-for-byte round trip of application data through the same connection.
+Eight concurrent VLESS streams also passed 64 updates per connection.
+
+For a regression, omit `XRAY_EIP93_KTLS`, enable
+`XRAY_EIP93_KTLS_DEBUG=1` and check for `kTLS TX active`. The values
+4865 and 4866 denote TLS 1.3 AES-128-GCM and AES-256-GCM. Request updates
+using `SSL_key_update(ssl, SSL_KEY_UPDATE_REQUESTED)` on the peer, drive
+the handshake, then send and read back data. Repeat with
+`XRAY_EIP93_KTLS=off` and check that the TX activation log is absent.
+On a BSP without the rekey parameter, the automatic mode should also
+leave the userspace writer active.
 
 ## Automatic selection and fallback
 
@@ -16,10 +65,15 @@ in their original implementations.
 - Enable only `airoha,an7581` / `airoha,en7581`, with no ARM AES instructions.
 - Explicitly exclude AN7583/EN7583, other platforms, missing/malformed DT and FIPS.
 - Use only standard 12-byte nonces, 16-byte tags and 4–32 KiB payloads.
-- Bind `gcm_base(ctr(aes-eip93),ghash-generic)` on older kernels, retrying
-  `gcm_base(ctr(aes-eip93),ghash-lib)` on kernels such as 7.3 when the old
-  name fails to bind, including driver or policy errors. Both names require
-  the exact EIP93 CTR driver; failure of both keeps the original Go path.
+- Bind the exact AF_ALG composition `gcm_base(ctr(aes-eip93),ghash-neon)`
+  first. On any bind error, try `ghash-generic` and then `ghash-lib`
+  (Linux 7.3) with the same hardware CTR driver. If all fail, keep Go GCM.
+- For AN7581 Go TLS and uTLS AES-GCM streams, coalesce already queued
+  multi-buffer writes of at least 4 KiB into chunks up to 16 KiB. Split a
+  short final tail across the last two writes to keep both at least 4 KiB.
+  Flush every call. Go controls the actual record sizes. Single-buffer
+  writes, non-GCM suites and the global Xray buffer size are unchanged.
+  Set `XRAY_EIP93_BULK=off` to disable only coalescing.
 - Verify each newly opened key against Go encryption/decryption and bad-tag
   rejection before using it. Bound sockets, serialize each key's operations,
   set socket timeouts and clear private buffers. The kernel must also be healthy;
@@ -28,8 +82,8 @@ in their original implementations.
   implementation. Authentication failures remain failures.
 - `XRAY_EIP93=off` disables the optimization; there is no force-enable override.
 
-The first successful activation prints:
-`Xray EIP93: AN7581 AES-GCM hybrid backend enabled (AF_ALG CTR + CPU GHASH)`.
+The first successful activation logs the driver name, for example
+`Xray EIP93: AN7581 AES-GCM hybrid backend enabled (AF_ALG) gcm_base(ctr(aes-eip93),ghash-neon)`.
 This message alone is not performance evidence; use engine interrupt counters.
 
 Firmware needs `kmod-crypto-hw-airoha-eip93`, `kmod-crypto-gcm`, `kmod-crypto-user` and
@@ -43,7 +97,7 @@ is withheld because its bad-tag tests fail; hybrid GCM authenticates through
 the kernel GCM implementation and passes its own bad-tag tests. AN7583 remains on the normal
 Xray path until separate hardware measurements justify an alternative.
 
-## Validation
+## Historical validation (26.10.31)
 
 The entire 100–190 patch stack replays on the official 26.10.31 archive with
 `patch --fuzz=0`. The version upgrade refreshed dependency contexts and fixed
@@ -66,7 +120,7 @@ On Nokia XG-040G-MD UBI / AN7581 / Linux 5.4.302:
 Local raw evidence and reproducible test sources:
 `/home/lean/Desktop/airoha-5.4-evidence/eip93-20261022/`.
 
-## Final Xray throughput
+## Historical Xray throughput (Nokia XG-040G-MD)
 
 VLESS/TLS 1.2, server restricted to AES-256-GCM, same patched source and
 Naive/Cronet build features. AN7581 at 1.2 GHz, Gigabit LAN. Each of two
