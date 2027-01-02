@@ -1,0 +1,154 @@
+From: coolsnowwolf <coolsnowwolf@gmail.com>
+Subject: [PATCH] tls: opt in to TCP splice on AN7583 kTLS transmit sockets
+
+Move plaintext from a plain TCP input to an authenticated kTLS TX
+socket via a nonblocking pipe. Serialize each drain with KeyUpdate.
+Keep the original path for buffered or wrapped input.
+
+Signed-off-by: coolsnowwolf <coolsnowwolf@gmail.com>
+
+--- a/tools/eip93/eip93_tx.go.in
++++ b/tools/eip93/eip93_tx.go.in
+@@ -259,3 +259,116 @@
+ 	}
+ 	return n, nil
+ }
++
++// AN7583Splice transfers plaintext only after the TLS_TX handshake.
++// Never fall back after consuming bytes from the source socket.
++func (c *Conn) AN7583Splice(dst io.Writer, src *net.TCPConn, account func(int64, int64)) (bool, error) {
++	if dst != c || os.Getenv("MIHOMO_AN7583_SPLICE") != "1" || os.Getenv("MIHOMO_AN7583_KTLS") != "tx" {
++		return false, nil
++	}
++	c.out.Lock()
++	tx := c.eip93TX
++	c.out.Unlock()
++	if tx == nil {
++		return false, nil
++	}
++	in, err := src.SyscallConn()
++	if err != nil {
++		return false, nil
++	}
++	var p [2]int
++	if syscall.Pipe2(p[:], syscall.O_NONBLOCK|syscall.O_CLOEXEC) != nil {
++		return false, nil
++	}
++	defer syscall.Close(p[0])
++	defer syscall.Close(p[1])
++	const nonblock = 2 // SPLICE_F_NONBLOCK
++	var n int64
++	var op error
++	fill := func(fd uintptr) bool {
++		for {
++			n, op = syscall.Splice(int(fd), nil, p[1], nil, 65536, nonblock)
++			if op != syscall.EINTR {
++				return op != syscall.EAGAIN
++			}
++		}
++	}
++	used := false
++	for {
++		if err := in.Read(fill); err != nil {
++			return true, err
++		}
++		if op != nil {
++			if !used && (op == syscall.EINVAL || op == syscall.ENOSYS || op == syscall.EOPNOTSUPP) {
++				return false, nil
++			}
++			return true, op
++		}
++		if n == 0 {
++			return true, nil
++		}
++		used = true
++		sent, err := c.drainKTLS(tx, p[0], n)
++		account(n, sent)
++		if err != nil {
++			return true, err
++		}
++	}
++}
++
++// Serialize a complete pipe batch with alerts and KeyUpdate. Never
++// hold the TLS lock while waiting for a new source packet.
++func (c *Conn) drainKTLS(tx *eip93TX, pipe int, want int64) (int64, error) {
++	for {
++		x := c.activeCall.Load()
++		if x&1 != 0 {
++			return 0, net.ErrClosed
++		}
++		if c.activeCall.CompareAndSwap(x, x+2) {
++			break
++		}
++	}
++	defer c.activeCall.Add(-2)
++	c.out.Lock()
++	defer c.out.Unlock()
++	if c.out.err != nil {
++		return 0, c.out.err
++	}
++	if c.closeNotifySent {
++		return 0, errShutdown
++	}
++	if c.eip93TX != tx || !c.isHandshakeComplete.Load() {
++		return 0, alertInternalError
++	}
++	var sent int64
++	var op error
++	err := tx.raw.Write(func(fd uintptr) bool {
++		for sent < want {
++			n, e := syscall.Splice(pipe, nil, int(fd), nil, int(want-sent), 2)
++			if n > 0 {
++				sent += n
++			}
++			switch e {
++			case syscall.EINTR:
++				continue
++			case syscall.EAGAIN:
++				return false
++			case nil:
++				if n > 0 {
++					continue
++				}
++				e = io.ErrNoProgress
++			}
++			op = e
++			break
++		}
++		return true
++	})
++	if err == nil {
++		err = op
++	}
++	if err != nil {
++		return sent, c.out.setErrorLocked(err)
++	}
++	return sent, nil
++}
+--- a/tools/eip93/vector.go.in
++++ b/tools/eip93/vector.go.in
+@@ -29,6 +29,23 @@
+ 	if !ok {
+ 		return false, 0, nil
+ 	}
++	if sp, ok := dst.(interface {
++		AN7583Splice(io.Writer, *net.TCPConn, func(int64, int64)) (bool, error)
++	}); ok {
++		var written int64
++		handled, err := sp.AN7583Splice(dst, tcp, func(n, w int64) {
++			written += w
++			for _, c := range rc {
++				c(n)
++			}
++			for _, c := range wc {
++				c(w)
++			}
++		})
++		if handled {
++			return true, written, err
++		}
++	}
+ 	ktls, ok := dst.(interface {
+ 		AN7583Writev(io.Writer) func(net.Buffers) (int64, error)
+ 	})

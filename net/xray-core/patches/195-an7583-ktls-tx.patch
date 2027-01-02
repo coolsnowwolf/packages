@@ -1,0 +1,30 @@
+From: coolsnowwolf <coolsnowwolf@gmail.com>
+Subject: [PATCH] tls: allow opt-in AN7583 TLS 1.3 AES-GCM TX
+
+Use the BSP rekey capability flag before enabling kernel TX. Leave
+the AF_ALG backend disabled on ARMv8 crypto capable AN7583.
+
+Signed-off-by: coolsnowwolf <coolsnowwolf@gmail.com>
+
+--- a/tools/eip93/eip93_tx.go.in
++++ b/tools/eip93/eip93_tx.go.in
+@@ -40,7 +40,9 @@
+ 		case "airoha,an7581", "airoha,en7581":
+ 			board = true
+ 		case "airoha,an7583", "airoha,en7583":
+-			return false
++			// Use the kernel ARMv8 GCM provider. Never route AN7583 to AF_ALG.
++			flag, err := os.ReadFile("/sys/module/tls/parameters/tx_rekey")
++			return os.Getenv("XRAY_AN7583_KTLS") == "tx" && err == nil && bytes.Equal(bytes.TrimSpace(flag), []byte("Y"))
+ 		}
+ 	}
+ 	if !board {
+@@ -118,7 +120,7 @@
+ 	}
+ 	c.eip93TX = tx
+ 	if os.Getenv("XRAY_EIP93_KTLS_DEBUG") == "1" {
+-		println("Xray EIP93: kTLS TX active", c.cipherSuite)
++		println("Xray TLS: kTLS TX active", c.cipherSuite)
+ 	}
+ }
+ 

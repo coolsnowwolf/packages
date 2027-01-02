@@ -1,0 +1,177 @@
+From: coolsnowwolf <coolsnowwolf@gmail.com>
+Subject: [PATCH] tls: batch AN7583 kTLS TX with real scatter-gather I/O
+
+Keep the TLS output lock across each vector and preserve the original
+stream path unless both kTLS TX and the vector opt-in are active.
+Forward partial batches immediately and leave control records alone.
+
+Signed-off-by: coolsnowwolf <coolsnowwolf@gmail.com>
+
+--- a/tools/eip93/ktls.py
++++ b/tools/eip93/ktls.py
+@@ -123,4 +123,13 @@
+ 			direct.EIP93EnableTX()
+ 		}"""))
+ 
++sing = copy_tls("github.com/metacubex/sing") / "common/bufio"
++if (sing / "vector.go").exists():
++    raise SystemExit("Unexpected sing vector overlay collision")
++mapping[str(sing / "vector.go")] = str(tools / "vector.go.in")
++line = "_n, err = CopyExtended(originSource, NewExtendedWriter(destination), NewExtendedReader(source), readCounters, writeCounters)"
++edit(sing / "copy.go", (line, """if handled, written, e := relayVector(destination, source, readCounters, writeCounters); handled {
++		return n + written, e
++	}
++	""" + line))
+ manifest.write_text(json.dumps({"Replace": mapping}, indent=2) + "\n")
+--- a/tools/eip93/eip93_tx.go.in
++++ b/tools/eip93/eip93_tx.go.in
+@@ -214,3 +214,48 @@
+ 	}
+ 	return maxPlaintext
+ }
++
++// AN7583Writev is available only on an established kTLS TX socket.
++// Serialize the entire vector (including partial write retries) with
++// alerts and KeyUpdate. net.Buffers.WriteTo consumes the slice headers.
++func (c *Conn) AN7583Writev(dst io.Writer) func(net.Buffers) (int64, error) {
++	// Exclude wrappers that embed Conn but transform writes.
++	if dst != c || os.Getenv("MIHOMO_AN7583_IOV") != "1" || os.Getenv("MIHOMO_AN7583_KTLS") != "tx" {
++		return nil
++	}
++	c.out.Lock()
++	defer c.out.Unlock()
++	if c.eip93TX == nil {
++		return nil
++	}
++	return c.writeKTLSBuffers
++}
++
++func (c *Conn) writeKTLSBuffers(v net.Buffers) (int64, error) {
++	for {
++		x := c.activeCall.Load()
++		if x&1 != 0 {
++			return 0, net.ErrClosed
++		}
++		if c.activeCall.CompareAndSwap(x, x+2) {
++			break
++		}
++	}
++	defer c.activeCall.Add(-2)
++	c.out.Lock()
++	defer c.out.Unlock()
++	if c.out.err != nil {
++		return 0, c.out.err
++	}
++	if c.closeNotifySent {
++		return 0, errShutdown
++	}
++	if c.eip93TX == nil || !c.isHandshakeComplete.Load() {
++		return 0, alertInternalError
++	}
++	n, err := v.WriteTo(c.eip93TX.tcp)
++	if err != nil {
++		return n, c.out.setErrorLocked(err)
++	}
++	return n, nil
++}
+--- a/tools/eip93/vector.go.in
++++ b/tools/eip93/vector.go.in
+@@ -0,0 +1,98 @@
++package bufio
++
++import (
++	"io"
++	"net"
++	"sync"
++
++	N "github.com/metacubex/sing/common/network"
++	"golang.org/x/sys/unix"
++)
++
++// One batch per active read, never per idle connection. Readv may return
++// fewer than four records. Forward the tail immediately without padding.
++type relayBatch struct {
++	pages   [4][16384]byte
++	in, out [4][]byte
++}
++
++var relayBatches = sync.Pool{New: func() any {
++	b := new(relayBatch)
++	for i := range b.in {
++		b.in[i] = b.pages[i][:]
++	}
++	return b
++}}
++
++func relayVector(dst io.Writer, src io.Reader, rc, wc []N.CountFunc) (bool, int64, error) {
++	tcp, ok := src.(*net.TCPConn)
++	if !ok {
++		return false, 0, nil
++	}
++	ktls, ok := dst.(interface {
++		AN7583Writev(io.Writer) func(net.Buffers) (int64, error)
++	})
++	if !ok {
++		return false, 0, nil
++	}
++	submit := ktls.AN7583Writev(dst)
++	if submit == nil {
++		return false, 0, nil
++	}
++	raw, err := tcp.SyscallConn()
++	if err != nil {
++		return false, 0, nil
++	}
++	var batch *relayBatch
++	var total int64
++	var n int
++	var op error
++	read := func(fd uintptr) bool {
++		batch = relayBatches.Get().(*relayBatch)
++		for {
++			n, op = unix.Readv(int(fd), batch.in[:])
++			if op != unix.EINTR {
++				break
++			}
++		}
++		if n <= 0 {
++			relayBatches.Put(batch)
++			batch = nil
++		}
++		return op != unix.EAGAIN
++	}
++	for {
++		if err := raw.Read(read); err != nil {
++			return true, total, err
++		}
++		if op != nil || n == 0 {
++			return true, total, op
++		}
++		in, out := batch.in[:], batch.out[:]
++		count := 0
++		for left := n; left > 0; count++ {
++			size := len(in[count])
++			if size > left {
++				size = left
++			}
++			out[count] = in[count][:size]
++			left -= size
++		}
++		sent, err := submit(out[:count])
++		relayBatches.Put(batch)
++		batch = nil
++		total += sent
++		for _, c := range rc {
++			c(int64(n))
++		}
++		for _, c := range wc {
++			c(sent)
++		}
++		if err != nil {
++			return true, total, err
++		}
++		if sent != int64(n) {
++			return true, total, io.ErrShortWrite
++		}
++	}
++}

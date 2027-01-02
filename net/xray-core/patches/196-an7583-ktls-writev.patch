@@ -1,0 +1,144 @@
+From: coolsnowwolf <coolsnowwolf@gmail.com>
+Subject: [PATCH] tls: batch AN7583 kTLS TX with real scatter-gather I/O
+
+Keep the TLS output lock across each vector and preserve the original
+stream path unless both kTLS TX and the vector opt-in are active.
+Forward partial batches immediately and leave control records alone.
+
+Signed-off-by: coolsnowwolf <coolsnowwolf@gmail.com>
+
+--- a/tools/eip93/ktls.py
++++ b/tools/eip93/ktls.py
+@@ -104,6 +104,10 @@
+ stat = '"github.com/xtls/xray-core/transport/internet/stat"'
+ edit(proxy / "trojan/client.go",
+      (stat, stat + '\n\t"github.com/xtls/xray-core/transport/internet/tls"'),
++     ("if err = buf.Copy(link.Reader, bodyWriter,", """if destination.Network == net.Network_TCP {
++			bodyWriter = tls.TrojanTX(conn, bodyWriter)
++		}
++		if err = buf.Copy(link.Reader, bodyWriter,"""),
+      enable("var newCtx context.Context", "destination.Network == net.Network_TCP",
+             "stat.TryUnwrapStatsConn(conn)"))
+ edit(proxy / "trojan/server.go",
+--- a/tools/eip93/eip93_tx.go.in
++++ b/tools/eip93/eip93_tx.go.in
+@@ -193,3 +193,47 @@
+ 	}
+ 	return n, nil
+ }
++
++// AN7583Writev is available only on an established kTLS TX socket.
++// Serialize the entire vector (including partial write retries) with
++// alerts and KeyUpdate. net.Buffers.WriteTo consumes the slice headers.
++func (c *Conn) AN7583Writev() func(net.Buffers) (int64, error) {
++	if os.Getenv("XRAY_AN7583_IOV") != "1" || os.Getenv("XRAY_AN7583_KTLS") != "tx" {
++		return nil
++	}
++	c.out.Lock()
++	defer c.out.Unlock()
++	if c.eip93TX == nil {
++		return nil
++	}
++	return c.writeKTLSBuffers
++}
++
++func (c *Conn) writeKTLSBuffers(v net.Buffers) (int64, error) {
++	for {
++		x := c.activeCall.Load()
++		if x&1 != 0 {
++			return 0, net.ErrClosed
++		}
++		if c.activeCall.CompareAndSwap(x, x+2) {
++			break
++		}
++	}
++	defer c.activeCall.Add(-2)
++	c.out.Lock()
++	defer c.out.Unlock()
++	if c.out.err != nil {
++		return 0, c.out.err
++	}
++	if c.closeNotifySent {
++		return 0, errShutdown
++	}
++	if c.eip93TX == nil || !c.isHandshakeComplete.Load() {
++		return 0, alertInternalError
++	}
++	n, err := v.WriteTo(c.eip93TX.tcp)
++	if err != nil {
++		return n, c.out.setErrorLocked(err)
++	}
++	return n, nil
++}
+--- a/tools/eip93/eip93_transport.go.in
++++ b/tools/eip93/eip93_transport.go.in
+@@ -1,5 +1,13 @@
+ package tls
+ 
++import (
++	"io"
++	"net"
++
++	"github.com/xtls/xray-core/common/buf"
++	"github.com/xtls/xray-core/transport/internet/stat"
++)
++
+ // Keep REALITY and other transports wrapping a TLS implementation out.
+ func EnableEIP93TX(conn any) {
+ 	switch c := conn.(type) {
+@@ -9,3 +17,55 @@
+ 		c.UConn.Conn.EIP93EnableTX()
+ 	}
+ }
++
++// Only plain Trojan TCP after header flush can pass its queued buffers.
++func TrojanTX(conn stat.Connection, fallback buf.Writer) buf.Writer {
++	var submit func(net.Buffers) (int64, error)
++	switch c := stat.TryUnwrapStatsConn(conn).(type) {
++	case *Conn:
++		submit = c.Conn.AN7583Writev()
++	case *UConn:
++		submit = c.UConn.Conn.AN7583Writev()
++	}
++	if submit == nil {
++		return fallback
++	}
++	counter, _ := conn.(*stat.CounterConnection)
++	return &vectorTX{submit: submit, counter: counter, fallback: fallback}
++}
++
++type vectorTX struct {
++	vec      [8][]byte
++	submit   func(net.Buffers) (int64, error)
++	counter  *stat.CounterConnection
++	fallback buf.Writer
++}
++
++func (w *vectorTX) WriteMultiBuffer(mb buf.MultiBuffer) error {
++	if len(mb) < 2 {
++		return w.fallback.WriteMultiBuffer(mb)
++	}
++	defer buf.ReleaseMulti(mb)
++	v := w.vec[:]
++	for len(mb) > 0 {
++		count := min(len(v), len(mb))
++		var size int
++		for i, b := range mb[:count] {
++			v[i] = b.Bytes()
++			size += len(v[i])
++		}
++		n, err := w.submit(v[:count])
++		clear(v[:count])
++		if w.counter != nil && w.counter.WriteCounter != nil {
++			w.counter.WriteCounter.Add(n)
++		}
++		if err != nil {
++			return err
++		}
++		if n != int64(size) {
++			return io.ErrShortWrite
++		}
++		mb = mb[count:]
++	}
++	return nil
++}
