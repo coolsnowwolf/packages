@@ -207,22 +207,17 @@ controls added zero, and all six transfers matched the same SHA256.
 
 ## AN7583 TCP relay
 
-Set `MIHOMO_AN7583_KTLS=tx` and `MIHOMO_AN7583_IOV=1` in the environment
-of the AN7583 build. Both options default to off. Kernel TX requires
-`/sys/module/tls/parameters/tx_rekey` to report `Y`. The vector path
-requires an unwrapped TCP source and a direct TLS connection with active
-TLS 1.3 AES-GCM kernel TX. It reads up to four 16 KiB regions using readv
-and passes the filled slices to writev immediately. It returns the batch
-to the pool before waiting for more input. Wrapped writers, other ciphers
-and UDP retain the normal copy path.
+On AN7583, eligible TLS 1.3 AES-GCM connections use kTLS TX by default.
+The kernel must report `Y` in `/sys/module/tls/parameters/tx_rekey`.
+Direct TCP uploads try splice first, using two pipe descriptors per
+active stream. Buffered input and unsupported connections keep the
+ordinary relay. If a drain fails after consuming data, the stream ends.
+AF_ALG stays disabled on this platform.
 
-Set `MIHOMO_AN7583_IOV=0` to compare against kTLS alone. Removing both
-variables restores the default relay. Check readv and writev counts on
-synthetic traffic separately from throughput. This path leaves AF_ALG off.
+- Set `MIHOMO_AN7583_KTLS=off` to use Go TLS. Unset it or set it to
+  `tx` to allow kTLS with the capability check.
+- Set `MIHOMO_AN7583_SPLICE=0` to use ordinary kTLS writes.
+- Set `MIHOMO_AN7583_IOV=1` to select writev instead of automatic splice.
+  Explicit `MIHOMO_AN7583_SPLICE=1` tries splice first with writev as a fallback.
 
-For experimental splice set `MIHOMO_AN7583_SPLICE=1` alongside
-`MIHOMO_AN7583_KTLS=tx`. The relay tries splice before readv for direct
-TCP input and direct kTLS output. It needs two extra descriptors for
-a nonblocking pipe per eligible stream. If the pipe is unavailable,
-the original relay or the optional vector path remains available.
-After consuming bytes the relay treats a failed drain as a stream error.
+Mihomo reads up to four 16 KiB regions and submits them together with writev.

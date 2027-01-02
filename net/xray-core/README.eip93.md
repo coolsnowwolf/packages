@@ -94,8 +94,7 @@ same protections plus the CTR next-IV carry fix, and additionally
 needs the supplied AF_ALG exception for the exact EIP93 hybrid GCM driver;
 leave `crypto.af_alg_restrict` at its default value. Native hardware authenc
 is withheld because its bad-tag tests fail; hybrid GCM authenticates through
-the kernel GCM implementation and passes its own bad-tag tests. AN7583 remains on the normal
-Xray path until separate hardware measurements justify an alternative.
+the kernel GCM implementation and passes its own bad-tag tests. AN7583 uses the kernel AES-GCM provider for eligible kTLS connections.
 
 ## Historical validation (26.10.31)
 
@@ -228,22 +227,17 @@ Local build and regression logs: `/tmp/xray-26.10.31-validation/`.
 
 ## AN7583 Trojan TCP upload
 
-With the AN7583 build, set `XRAY_AN7583_KTLS=tx` and `XRAY_AN7583_IOV=1`
-in Xray's environment before starting the process. Both options default
-to off. The kernel must report `Y` in `/sys/module/tls/parameters/tx_rekey`.
-For an eligible TLS 1.3 AES-GCM connection the writer submits up to eight
-queued buffers per writev after the Trojan header. A single buffer still
-uses the original writer. No plaintext is held waiting for the next read.
+On AN7583, eligible TLS 1.3 AES-GCM connections use kTLS TX by default.
+The kernel must report `Y` in `/sys/module/tls/parameters/tx_rekey`.
+Direct TCP uploads try splice first, using two pipe descriptors per
+active stream. Buffered input and unsupported connections keep the
+ordinary relay. If a drain fails after consuming data, the stream ends.
+AF_ALG stays disabled on this platform.
 
-Use `XRAY_AN7583_IOV=0` for a kTLS-only control. Removing both variables
-restores Go TLS. To check the vector length, trace writev on a temporary
-test instance with synthetic data. Measure throughput separately from
-tracing. This path uses the kernel AEAD provider and leaves AF_ALG off.
+- Set `XRAY_AN7583_KTLS=off` to use Go TLS. Unset it or set it to
+  `tx` to allow kTLS with the capability check.
+- Set `XRAY_AN7583_SPLICE=0` to use ordinary kTLS writes.
+- Set `XRAY_AN7583_IOV=1` to select writev instead of automatic splice.
+  Explicit `XRAY_AN7583_SPLICE=1` tries splice first with writev as a fallback.
 
-For the experimental splice path set `XRAY_AN7583_SPLICE=1` alongside
-`XRAY_AN7583_KTLS=tx`. The TCP source must be a direct ReadVReader
-with no pending timeout read or buffered input. Each eligible stream
-uses two additional file descriptors for a nonblocking pipe. The relay
-locks TLS output only while draining a batch. If the source cannot
-be spliced, the vector or ordinary writer remains available before
-any source bytes have been consumed. A failed drain ends the stream.
+Xray submits up to eight queued buffers per writev after the Trojan header.

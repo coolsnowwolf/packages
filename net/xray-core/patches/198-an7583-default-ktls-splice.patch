@@ -1,0 +1,68 @@
+From: coolsnowwolf <coolsnowwolf@gmail.com>
+Subject: [PATCH] tls: default to kTLS TX and splice on AN7583
+
+Signed-off-by: coolsnowwolf <coolsnowwolf@gmail.com>
+
+--- a/tools/eip93/eip93_tx.go.in
++++ b/tools/eip93/eip93_tx.go.in
+@@ -26,6 +26,32 @@
+ 	eip93AES256GCM     = 52
+ )
+ 
++// Keep the relay defaults local to AN7583, including on shared ARM64 builds.
++var an7583Relay = sync.OnceValue(func() bool {
++	dt, err := os.ReadFile("/sys/firmware/devicetree/base/compatible")
++	if err != nil || len(dt) == 0 || dt[len(dt)-1] != 0 {
++		return false
++	}
++	for _, value := range bytes.Split(dt, []byte{0}) {
++		switch string(value) {
++		case "airoha,an7583", "airoha,en7583":
++			return true
++		}
++	}
++	return false
++})
++
++func an7583SpliceEnabled() bool {
++	switch os.Getenv("XRAY_AN7583_SPLICE") {
++	case "":
++		return os.Getenv("XRAY_AN7583_IOV") != "1"
++	case "1":
++		return true
++	default:
++		return false
++	}
++}
++
+ var eip93TXAvailable = sync.OnceValue(func() bool {
+ 	if os.Getenv("XRAY_EIP93") == "off" || fips140.Enabled() {
+ 		return false
+@@ -42,7 +68,8 @@
+ 		case "airoha,an7583", "airoha,en7583":
+ 			// Use the kernel ARMv8 GCM provider. Never route AN7583 to AF_ALG.
+ 			flag, err := os.ReadFile("/sys/module/tls/parameters/tx_rekey")
+-			return os.Getenv("XRAY_AN7583_KTLS") == "tx" && err == nil && bytes.Equal(bytes.TrimSpace(flag), []byte("Y"))
++			mode := os.Getenv("XRAY_AN7583_KTLS")
++			return (mode == "" || mode == "tx") && err == nil && bytes.Equal(bytes.TrimSpace(flag), []byte("Y"))
+ 		}
+ 	}
+ 	if !board {
+@@ -198,7 +225,7 @@
+ // Serialize the entire vector (including partial write retries) with
+ // alerts and KeyUpdate. net.Buffers.WriteTo consumes the slice headers.
+ func (c *Conn) AN7583Writev() func(net.Buffers) (int64, error) {
+-	if os.Getenv("XRAY_AN7583_IOV") != "1" || os.Getenv("XRAY_AN7583_KTLS") != "tx" {
++	if os.Getenv("XRAY_AN7583_IOV") != "1" || !an7583Relay() {
+ 		return nil
+ 	}
+ 	c.out.Lock()
+@@ -241,7 +268,7 @@
+ // AN7583Splice transfers plaintext only after the TLS_TX handshake.
+ // Never fall back after consuming bytes from the source socket.
+ func (c *Conn) AN7583Splice(dst io.Writer, src *net.TCPConn, account func(int64, int64)) (bool, error) {
+-	if dst != c || os.Getenv("XRAY_AN7583_SPLICE") != "1" || os.Getenv("XRAY_AN7583_KTLS") != "tx" {
++	if dst != c || !an7583SpliceEnabled() || !an7583Relay() {
+ 		return false, nil
+ 	}
+ 	c.out.Lock()
